@@ -35,6 +35,8 @@ def database_init():
 get_connection()
 database_init()
 
+HOME_PAGE = {'admin': 'adm', 'instructor': 'teacher', 'student': 'student'}
+
 def logged_in_as(*roles):
     return session.get("loggedin") and session.get("role") in roles
 
@@ -47,7 +49,34 @@ def index():
 
 @app.route('/login')
 def login():
-    pass
+    if session.get("loggedin"):
+        return redirect(url_for(HOME_PAGE[session['role']]))
+    msg = ""
+    if request.method == 'POST':
+        cur.execute("SELECT * FROM account WHERE email = %s AND password = SHA2(%s, 256);",
+                    (request.form['email'].strip(), request.form['password']))
+        account = cur.fetchone()
+        if account:
+            session.clear()
+            session['loggedin'] = True
+            session['account_id'] = account['id']
+            session['email'] = account['email']
+            session['instructor_id'] = account['instructor_id']
+            session['student_id'] = account['student_id']
+            if account['flags'] == 1:                 # flags = 1 -> administrator
+                session['role'] = 'admin'
+            elif account['instructor_id']:
+                session['role'] = 'instructor'
+            else:
+                session['role'] = 'student'
+            return redirect(url_for(HOME_PAGE[session['role']]))
+        msg = "Incorrect email or password"
+    return render_template('login.html', msg=msg)
+
+@app.route('/logout')
+def logout():
+    session.clear()
+    return redirect(url_for('login'))
 
 @app.route('/signup', methods=['GET', 'POST'])
 def signup():
