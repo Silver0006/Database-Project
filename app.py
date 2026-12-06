@@ -93,14 +93,18 @@ def adm():
 
 
 @app.route('/student')
-def login():
+def student():
     if not logged_in_as('student'):
         return redirect(url_for('login'))
+    return redirect(url_for('schedule_id', id=session['student_id']))
 
 @app.route('/teacher')
-def login():
-    if not logged_in_as('instructor', 'admin'):
+def teacher():
+    if not logged_in_as('instructor'):
         return redirect(url_for('login'))
+    cur.execute("call ins_readClasses(%s);", (session['instructor_id'],))
+    classes = cur.fetchall()
+    return render_template('teacher.html', classes=classes)
 
 
 
