@@ -1,5 +1,5 @@
 from flask import Flask, render_template, request, url_for, redirect
-import pymysql, sys
+import pymysql, sys, hashlib, os
 from pymysql.constants import CLIENT
 
 app = Flask(__name__)
@@ -40,6 +40,31 @@ database_init()
 def index():
 
     return render_template('index.html')
+
+
+@app.route('/login')
+def login():
+    pass
+
+@app.route('/signup', methods=['GET', 'POST'])
+def signup():
+    salt = os.urandom(16)
+    hashed_password = hashlib.pbkdf2_hmac("sha512", password.encode(), salt, 600_000)
+    storeable = salt.hex() + ":" + hashed_password.hex()
+    pass
+
+@app.route('/admin')
+def adm():
+
+
+@app.route('/student')
+def login():
+
+
+@app.route('/teacher')
+def login():
+
+
 
 # Add student to database
 # ID, Name, Dept
