@@ -1,4 +1,4 @@
-from flask import Flask, render_template, request, url_for, redirect
+from flask import Flask, render_template, request, url_for, redirect, session
 import pymysql, sys, hashlib, os
 from pymysql.constants import CLIENT
 
@@ -35,6 +35,9 @@ def database_init():
 get_connection()
 database_init()
 
+def logged_in_as(*roles):
+    return session.get("loggedin") and session.get("role") in roles
+
 # Show summary of database
 @app.route('/')
 def index():
@@ -55,14 +58,20 @@ def signup():
 
 @app.route('/admin')
 def adm():
+    if not logged_in_as('admin'):
+        return redirect(url_for('login'))
+    return render_template('admin.html')
 
 
 @app.route('/student')
 def login():
-
+    if not logged_in_as('student'):
+        return redirect(url_for('login'))
 
 @app.route('/teacher')
 def login():
+    if not logged_in_as('instructor', 'admin'):
+        return redirect(url_for('login'))
 
 
 
