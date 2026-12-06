@@ -1,0 +1,27 @@
+{% extends  '/include/layout.html' %}
+{% block content %}
+    <form method="post" action="/enroll">
+        <div>
+        <label for="stu_id">Please enter a student's ID #</label>
+        <input name="stu_id" id="stu_id" required>
+        </div>
+        <div>
+        <label for="stu_name">Please enter a student's name</label>
+        <input name="stu_name" id="stu_name" required>
+        </div>
+        <div>
+        <label for="stu_dept">Please select the student's department</label>
+        <select name="stu_dept" id="stu_dept">
+        {% for element in list %}
+            <option value="{{ element.dept_name }}">{{ element.dept_name }}</option>
+        {% endfor %}
+        </select>
+        </div>
+        <div>
+        <label for="stu_credit">Only enter if the student is transferring. Otherwise student credit defaults to 0</label>
+        <input name="stu_credit" id="stu_credit">
+        </div>
+        <input type="submit" value="Submit">
+    </form>
+    <h2>{{ status_msg }}</h2>
+{% endblock %}

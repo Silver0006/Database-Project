@@ -1,0 +1,22 @@
+{% extends  '/include/layout.html' %}
+{% block content %}
+    {% include 'include/search.html' %}
+    <table>
+        <tr>
+            <th>ID</th>
+            <th>Name</th>
+            <th>Department</th>
+            <th>Total Credits</th>
+            <th>Schedule</th>
+        </tr>
+    {% for element in list %}
+        <tr>
+            <th>{{ element.ID }}</th>
+            <th>{{ element.name }}</th>
+            <th>{{ element.dept_name }}</th>
+            <th>{{ element.tot_cred }}</th>
+            <th><a href="/schedule/{{ element.ID }}">Link to schedule</a></th>
+        </tr>
+    {% endfor %}
+    </table>
+{% endblock %}

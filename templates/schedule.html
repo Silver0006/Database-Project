@@ -1,0 +1,29 @@
+{% extends  '/include/layout.html' %}
+{% block content %}
+    <form method="post">
+    <select name="srt_year" id="srt_year" onchange="this.form.submit()">
+        <option value="All" {% if selected == 'All' %}selected{% endif %}>All</option>
+    {% for element in year_list | unique(attribute='year') %}
+        <option value="{{ element.year }}" {% if selected|string == element.year|string %}selected{% endif %}>{{ element.year }}</option>
+    {% endfor %}
+    </select>
+    </form>
+    <table>
+        <tr>
+            <th>ID</th>
+            <th>Name</th>
+            <th>Course ID</th>
+            <th>Semester</th>
+            <th>Year</th>
+        </tr>
+    {% for element in id_list %}
+        <tr>
+            <th>{{ element.ID }}</th>
+            <th>{{ element.name }}</th>
+            <th>{{ element.course_id }}</th>
+            <th>{{ element.semester }}</th>
+            <th>{{ element.year }}</th>
+        </tr>
+    {% endfor %}
+    </table>
+{% endblock %}

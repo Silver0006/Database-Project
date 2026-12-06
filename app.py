@@ -1,0 +1,140 @@
+from flask import Flask, render_template, request, url_for, redirect
+import pymysql, sys
+from pymysql.constants import CLIENT
+
+app = Flask(__name__)
+app.debug = True
+
+def get_connection():
+    global conn
+    try:
+        conn = pymysql.connect(
+            user="root",
+            password="example",
+            host="127.0.0.1",
+            port=3306,
+            #database="ksu",
+            client_flag=CLIENT.MULTI_STATEMENTS,
+            cursorclass=pymysql.cursors.DictCursor
+        )
+    except pymysql.Error as e:
+        print(f"Error connecting to MariaDB Platform: {e}")
+        sys.exit(1)
+    global cur 
+    cur = conn.cursor()
+    return cur
+
+def database_init():
+    global cur
+    schema_file = open("schema.sql", "r")
+    cur.execute("CREATE DATABASE IF NOT EXISTS ksu;")
+    cur.execute("USE ksu;")
+    cur.execute(schema_file.read())
+    schema_file.close()
+
+get_connection()
+database_init()
+
+# Show summary of database
+@app.route('/')
+def index():
+
+    return render_template('index.html')
+
+# Add student to database
+# ID, Name, Dept
+# Dept uses dropdown
+# Default student has zero credit unless transfered.
+# Give user prompt to provide credit if student transfered
+@app.route('/enroll', methods=['GET', 'POST'])
+def enroll():
+    cur.execute("SELECT DISTINCT dept_name FROM department")
+    dept_list = cur.fetchall()
+    if request.method == 'POST':
+        stu_id = request.form.get('stu_id').strip()
+        stu_name = request.form.get('stu_name').strip()
+        stu_dept = request.form.get('stu_dept')
+        stu_credit = request.form.get('stu_credit', None)
+        print(stu_id, stu_name, stu_dept, stu_credit)
+        if stu_credit is None or not stu_credit.isnumeric():
+            stu_credit = 0
+        try:
+            cur.execute("INSERT INTO student VALUES (%s, %s, %s, %s)", (stu_id, stu_name, stu_dept, stu_credit))
+        except pymysql.Error:
+            conn.rollback()
+            return render_template('enroll.html', list = dept_list, status_msg = "Invalid database entry")
+        else:
+            conn.commit()
+            return render_template('enroll.html', list = dept_list, status_msg = f"Student {stu_name} added to the database")
+
+    return render_template('enroll.html', list = dept_list)
+
+@app.route('/schedule/<int:id>', methods=['GET', 'POST'])
+def schedule_id(id):
+    if id is None:
+        return render_template('schedule.html')
+    else:
+        cur.execute("""
+                    SELECT DISTINCT stu.ID, stu.name, tak.course_id, tak.semester, tak.year FROM student stu
+                    JOIN takes tak ON stu.ID = tak.ID
+                    WHERE stu.ID = %s;
+                    """, id)
+        year_list = cur.fetchall()
+        srt_year = request.form.get('srt_year', 'All')
+        if srt_year == "All":
+            cur.execute("""
+                        SELECT DISTINCT stu.ID, stu.name, tak.course_id, tak.semester, tak.year FROM student stu
+                        JOIN takes tak ON stu.ID = tak.ID
+                        WHERE stu.ID = %s;
+                        """, id)
+        else:
+            cur.execute("""
+                        SELECT DISTINCT stu.ID, stu.name, tak.course_id, tak.semester, tak.year FROM student stu
+                        JOIN takes tak ON stu.ID = tak.ID
+                        WHERE stu.ID = %s AND tak.year = %s;
+                        """, (id, srt_year))
+        id_list = cur.fetchall()
+        return render_template('schedule.html', id_list = id_list, year_list = year_list, selected=srt_year)
+
+@app.route('/search', methods=['GET', 'POST'])
+def search():
+    if request.method == 'POST':
+        query = request.form.get('name_or_id', '').strip()
+        if query.isdigit():
+            return redirect(url_for('search_id', id=int(query)))
+        elif query:
+            return redirect(url_for('search_name', id=query))
+    return render_template('search.html')
+
+# Search by partial name/id match
+# Display ID, Name< dept, total credits
+@app.route('/search/<int:id>')
+def search_id(id):
+    if id is None:
+        return render_template('list.html')
+    else:
+        cur.execute("SELECT DISTINCT ID, name, dept_name, tot_cred FROM student WHERE ID LIKE %s;", f"%{id}%")
+        id_list = cur.fetchall()
+        return render_template('list.html', list = id_list)
+
+@app.route('/search/<string:id>')
+def search_name(id):
+    if id is None: 
+        return render_template('list.html')
+    else:
+        cur.execute("SELECT DISTINCT ID, name, dept_name, tot_cred FROM student WHERE name LIKE %s;", f"%{id}%")
+        name_list = cur.fetchall()
+        print(name_list)
+
+        return render_template('list.html', list = name_list)
+
+
+
+if __name__ == '__main__':  
+
+
+    app.run(port=5000)
+
+#to run with refresh as files are updated, use the --debug flag
+#> flask --debug run
+
