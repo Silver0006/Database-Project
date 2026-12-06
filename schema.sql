@@ -58,6 +58,7 @@ CREATE TABLE IF NOT EXISTS account(
     password VARCHAR(255) NOT NULL,
     instructor_id INTEGER,
     student_id INTEGER,
+    flags TINYINT,
     FOREIGN KEY (instructor_id) REFERENCES instructor(id),
     FOREIGN KEY (student_id) REFERENCES student(id),
     CHECK ((instructor_id IS NOT NULL AND student_id IS NULL) OR (instructor_id IS NULL AND student_id IS NOT NULL))
