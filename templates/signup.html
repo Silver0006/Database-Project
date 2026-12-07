@@ -1,0 +1,39 @@
+{% extends  '/include/layout.html' %}
+{% block content %}
+    <h1>Sign up for an account</h1>
+    <form method="post" action="/signup">
+        <div>
+        {% if admin_yet %}
+            <label for="account_type">Please select a account type</label>
+            <select name="account_type" id="account_type">
+                <option value="Instructor">Instructor</option>
+                <option value="Student">Student</option>
+            </select>
+        {% else %}
+            <h3>No admin detected. Creating admin</h3>
+        {% endif %}
+        </div>
+        <div>
+        <label for="email">Please enter a email</label>
+        <input name="email" id="email" required>
+        </div>
+        <div>
+        <label for="password">Please enter a password</label>
+        <input name="password" id="password" required>
+        </div>
+        <div>
+        {% if dept_list %}
+            <label for="account_dept">Please select a department</label>
+            <select name="account_dept" id="account_dept">
+            {% for element in dept_list %}
+                <option value="{{ element.dept_name }}">{{ element.dept_name }}</option>
+            {% endfor %}
+            </select>
+        {% endif %}
+        </div>
+        <input type="submit" value="Submit">
+    </form>
+    {% for i in status %}
+    <h2>{{ i }}</h2>
+    {% endfor %}
+{% endblock %}
