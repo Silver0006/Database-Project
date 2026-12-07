@@ -1,6 +1,7 @@
 from flask import Flask, render_template, request, url_for, redirect, session
 import pymysql, sys, hashlib, os
 from pymysql.constants import CLIENT
+from datetime import date
 
 app = Flask(__name__)
 app.debug = True
@@ -91,19 +92,238 @@ def adm():
         return redirect(url_for('login'))
     return render_template('admin.html')
 
+def current_semester():
+    today = date.today()
+    if today.month <= 5:
+        return 'Spring', today.year
+    if today.month <= 7:
+        return 'Summer', today.year
+    return 'Fall', today.year
 
-@app.route('/student')
+def term_number(semester, year):
+    order = {'Winter': 1, 'Spring': 2, 'Summer': 3, 'Fall': 4}
+    return int(year) * 10 + order.get(semester.strip(), 0)
+
+GRADE_POINTS = {'A+': 4.0, 'A': 4.0, 'A-': 3.7, 'B+': 3.3, 'B': 3.0, 'B-': 2.7, 'C+': 2.3,
+                'C': 2.0, 'C-': 1.7, 'D+': 1.3, 'D': 1.0, 'D-': 0.7, 'F': 0.0}
+
+MY_CLASSES = """
+    SELECT sec.id AS section_id, c.name AS course, c.credits, sec.semester, sec.year, tak.grade,
+           CONCAT(b.name, ' ', cl.room_number) AS room
+    FROM takes tak
+    JOIN section sec ON sec.id = tak.section_id
+    JOIN course c ON c.id = sec.course_id
+    JOIN classroom cl ON cl.id = sec.classroom_id
+    JOIN building b ON b.id = cl.building
+    WHERE tak.student_id = %s
+"""
+
+@app.route("/student")
 def student():
-    if not logged_in_as('student'):
-        return redirect(url_for('login'))
-    return redirect(url_for('schedule_id', id=session['student_id']))
+    if "loggedin" not in session or session["role"] != "student":
+        return redirect(url_for("login"))
+    semester, year = current_semester()
+    cursor = conn.cursor()
+    cursor.execute("call stu_read(%s);", [session["student_id"]])
+    student = cursor.fetchone()
+    cursor.execute(MY_CLASSES + " AND sec.semester = %s AND sec.year = %s;", [session["student_id"], semester, year])
+    classes = cursor.fetchall()
+    cursor.close()
+    return render_template("student/home.html", student=student, classes=classes, semester=semester, year=year)
+
+
+@app.route("/student/courses", methods=["GET", "POST"])
+def student_courses():
+    if "loggedin" not in session or session["role"] != "student":
+        return redirect(url_for("login"))
+    selected = request.form.get("srt_term", "All")
+    cursor = conn.cursor()
+    if selected == "All":
+        cursor.execute(MY_CLASSES + " ORDER BY sec.year DESC;", [session["student_id"]])
+    else:
+        semester, year = selected.split()
+        cursor.execute(MY_CLASSES + " AND sec.semester = %s AND sec.year = %s;", [session["student_id"], semester, year])
+    classes = cursor.fetchall()
+    cursor.execute("""SELECT DISTINCT sec.semester, sec.year FROM takes tak
+                      JOIN section sec ON sec.id = tak.section_id
+                      WHERE tak.student_id = %s ORDER BY sec.year DESC;""", [session["student_id"]])
+    term_list = cursor.fetchall()
+    cursor.close()
+    return render_template("student/courses.html", classes=classes, term_list=term_list, selected=selected)
+
+
+@app.route("/student/register", methods=["GET", "POST"])
+def student_register():
+    if "loggedin" not in session or session["role"] != "student":
+        return redirect(url_for("login"))
+    msg = ""
+    stu_id = session["student_id"]
+    cursor = conn.cursor()
+
+    if request.method == "POST":
+        sec_id = request.form["section_id"]
+        if request.form["action"] == "drop":
+            cursor.execute("call stu_drop(%s, %s);", [stu_id, sec_id])
+            conn.commit()
+            msg = "Class dropped!"
+        else:
+            # prerequisites the student hasn't passed yet
+            cursor.execute("""SELECT c.name FROM prereq p
+                              JOIN course c ON c.id = p.required_id
+                              JOIN section sec ON sec.course_id = p.desired_id
+                              WHERE sec.id = %s AND p.required_id NOT IN (
+                                  SELECT s.course_id FROM takes t JOIN section s ON s.id = t.section_id
+                                  WHERE t.student_id = %s AND t.grade <> 'F');""", [sec_id, stu_id])
+            missing = cursor.fetchall()
+            # seats left
+            cursor.execute("""SELECT cl.capacity - (SELECT COUNT(*) FROM takes WHERE section_id = sec.id) AS seats
+                              FROM section sec JOIN classroom cl ON cl.id = sec.classroom_id
+                              WHERE sec.id = %s;""", [sec_id])
+            seats = cursor.fetchone()["seats"]
+            if missing:
+                msg = "Missing prerequisite: " + ", ".join(m["name"] for m in missing)
+            elif seats <= 0:
+                msg = "That section is full!"
+            else:
+                try:
+                    cursor.execute("call stu_enroll(%s, %s, %s);", [sec_id, stu_id, None])
+                    conn.commit()
+                    msg = "You are registered!"
+                except pymysql.Error as e:
+                    print(e)
+                    conn.rollback()
+                    msg = "Registration failed!"
+
+    # sections in this semester and later
+    semester, year = current_semester()
+    now = year * 10 + ["Winter", "Spring", "Summer", "Fall"].index(semester) + 1
+    cursor.execute("""SELECT sec.id AS section_id, c.name AS course, c.credits, sec.semester, sec.year,
+                             CONCAT(b.name, ' ', cl.room_number) AS room, cl.capacity,
+                             (SELECT COUNT(*) FROM takes t WHERE t.section_id = sec.id) AS enrolled,
+                             (SELECT GROUP_CONCAT(CONCAT(i.first_name, ' ', i.last_name)) FROM teaches te
+                                JOIN instructor i ON i.id = te.instructor_id WHERE te.section_id = sec.id) AS instructor,
+                             EXISTS(SELECT 1 FROM takes t WHERE t.section_id = sec.id AND t.student_id = %s) AS mine
+                      FROM section sec
+                      JOIN course c ON c.id = sec.course_id
+                      JOIN classroom cl ON cl.id = sec.classroom_id
+                      JOIN building b ON b.id = cl.building
+                      WHERE sec.year * 10 + FIELD(sec.semester, 'Winter', 'Spring', 'Summer', 'Fall') >= %s
+                      ORDER BY sec.year, c.name;""", [stu_id, now])
+    sections = cursor.fetchall()
+    cursor.close()
+    return render_template("student/register.html", sections=sections, msg=msg)
+
+
+@app.route("/student/grades")
+def student_grades():
+    if "loggedin" not in session or session["role"] != "student":
+        return redirect(url_for("login"))
+    cursor = conn.cursor()
+    cursor.execute(MY_CLASSES + " AND tak.grade IS NOT NULL ORDER BY sec.year DESC;", [session["student_id"]])
+    grades = cursor.fetchall()
+    cursor.close()
+    # GPA = sum(grade points x credits) / sum(credits)
+    points = sum(GRADE_POINTS.get(g["grade"], 0) * float(g["credits"]) for g in grades)
+    credits = sum(float(g["credits"]) for g in grades)
+    gpa = round(points / credits, 2) if credits else None
+    return render_template("student/grades.html", grades=grades, gpa=gpa)
+
+
+@app.route("/student/section/<int:id>")
+def student_section(id):
+    if "loggedin" not in session or session["role"] != "student":
+        return redirect(url_for("login"))
+    cursor = conn.cursor()
+    cursor.execute("""SELECT sec.id AS section_id, c.name AS course, c.credits, sec.semester, sec.year,
+                             d.name AS dept_name, CONCAT(b.name, ' ', cl.room_number) AS room, cl.capacity,
+                             (SELECT COUNT(*) FROM takes t WHERE t.section_id = sec.id) AS enrolled,
+                             (SELECT GROUP_CONCAT(CONCAT(i.first_name, ' ', i.last_name)) FROM teaches te
+                                JOIN instructor i ON i.id = te.instructor_id WHERE te.section_id = sec.id) AS instructor,
+                             (SELECT GROUP_CONCAT(pc.name) FROM prereq p
+                                JOIN course pc ON pc.id = p.required_id WHERE p.desired_id = c.id) AS prereqs
+                      FROM section sec
+                      JOIN course c ON c.id = sec.course_id
+                      JOIN department d ON d.id = c.dept
+                      JOIN classroom cl ON cl.id = sec.classroom_id
+                      JOIN building b ON b.id = cl.building
+                      WHERE sec.id = %s;""", [id])
+    section = cursor.fetchone()
+    cursor.execute("""SELECT ts.date, ts.start_time, ts.end_time FROM scheduled sc
+                      JOIN time_slot ts ON ts.id = sc.time_id
+                      WHERE sc.section_id = %s;""", [id])
+    times = cursor.fetchall()
+    cursor.close()
+    if not section:
+        return redirect(url_for("student"))
+    return render_template("student/section.html", section=section, times=times)
+
+
+@app.route("/student/advisor")
+def student_advisor():
+    if "loggedin" not in session or session["role"] != "student":
+        return redirect(url_for("login"))
+    cursor = conn.cursor()
+    cursor.execute("""SELECT i.id, i.first_name, i.last_name, d.name AS dept_name, a.email FROM advisors ad
+                      JOIN instructor i ON i.id = ad.instructor_id
+                      JOIN department d ON d.id = i.dept
+                      LEFT JOIN account a ON a.instructor_id = i.id
+                      WHERE ad.student_id = %s;""", [session["student_id"]])
+    advisors = cursor.fetchall()
+    cursor.close()
+    return render_template("student/advisor.html", advisors=advisors)
+
+
+@app.route("/student/info", methods=["GET", "POST"])
+def student_info():
+    if "loggedin" not in session or session["role"] != "student":
+        return redirect(url_for("login"))
+    msg = ""
+    cursor = conn.cursor()
+    cursor.execute("call stu_read(%s);", [session["student_id"]])
+    student = cursor.fetchone()
+
+    if request.method == "POST":
+        first_name = request.form["first_name"].strip()
+        last_name = request.form["last_name"].strip()
+        email = request.form["email"].strip()
+        password = request.form["password"].strip()
+        if not re.match(r"[^@]+@[^@]+\.[^@]+", email):
+            msg = "Invalid email address!"
+        else:
+            try:
+                cursor.execute("call stu_update(%s, %s, %s, %s);",
+                               [session["student_id"], first_name, last_name, student["dept"]])
+                cursor.execute("UPDATE account SET email = %s WHERE id = %s;", [email, session["account_id"]])
+                if password:
+                    # same hashing as signup/login
+                    salt = os.urandom(16)
+                    hashed_password = hashlib.pbkdf2_hmac("sha512", password.encode(), salt, 600_000)
+                    storable = salt.hex() + ":" + hashed_password.hex()
+                    cursor.execute("UPDATE account SET password = %s WHERE id = %s;", [storable, session["account_id"]])
+                conn.commit()
+                session["email"] = email
+                msg = "Your information was updated!"
+            except pymysql.Error as e:
+                print(e)
+                conn.rollback()
+                msg = "Update failed! (that email may already be used)"
+        cursor.execute("call stu_read(%s);", [session["student_id"]])
+        student = cursor.fetchone()
+    cursor.close()
+    return render_template("student/info.html", student=student, email=session["email"], msg=msg)
 
 @app.route('/teacher')
 def teacher():
-    if not logged_in_as('instructor'):
+    if 'loggedin' not in session or session['role'] != 'instructor':
         return redirect(url_for('login'))
-    cur.execute("call ins_readClasses(%s);", (session['instructor_id'],))
-    classes = cur.fetchall()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("call ins_readClasses(%s);", (session['instructor_id'],))
+        classes = cursor.fetchall()
+    except pymysql.Error as e:
+        print(e)
+    finally:
+        cursor.close()
     return render_template('teacher.html', classes=classes)
 
 
