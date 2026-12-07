@@ -368,19 +368,202 @@ def student_info():
     cursor.close()
     return render_template("student/info.html", student=student, email=session["email"], msg=msg)
 
-@app.route('/teacher')
-def teacher():
-    if 'loggedin' not in session or session['role'] != 'instructor':
-        return redirect(url_for('login'))
+def teaches(sec_id):
     cursor = conn.cursor()
-    try:
-        cursor.execute("call ins_readClasses(%s);", (session['instructor_id'],))
-        classes = cursor.fetchall()
-    except pymysql.Error as e:
-        print(e)
-    finally:
-        cursor.close()
-    return render_template('teacher.html', classes=classes)
+    cursor.execute("SELECT * FROM teaches WHERE instructor_id = %s AND section_id = %s;",
+                   [session["instructor_id"], sec_id])
+    found = cursor.fetchone()
+    cursor.close()
+    return found is not None
+
+
+@app.route("/teacher", methods=["GET", "POST"])
+def teacher():
+    if "loggedin" not in session or session["role"] != "instructor":
+        return redirect(url_for("login"))
+    semester, year = current_semester()
+    selected = request.form.get("srt_term", f"{semester} {year}")
+    cursor = conn.cursor()
+    cursor.execute("call ins_read(%s);", [session["instructor_id"]])
+    instructor = cursor.fetchone()
+    sql = """SELECT sec.id AS section_id, c.name AS course, c.credits, sec.semester, sec.year,
+                    CONCAT(b.name, ' ', cl.room_number) AS room,
+                    (SELECT COUNT(*) FROM takes t WHERE t.section_id = sec.id) AS enrolled
+             FROM teaches te
+             JOIN section sec ON sec.id = te.section_id
+             JOIN course c ON c.id = sec.course_id
+             JOIN classroom cl ON cl.id = sec.classroom_id
+             JOIN building b ON b.id = cl.building
+             WHERE te.instructor_id = %s"""
+    if selected == "All":
+        cursor.execute(sql + " ORDER BY sec.year DESC;", [session["instructor_id"]])
+    else:
+        term_semester, term_year = selected.split()
+        cursor.execute(sql + " AND sec.semester = %s AND sec.year = %s;", [session["instructor_id"], term_semester, term_year])
+    sections = cursor.fetchall()
+    cursor.execute("""SELECT DISTINCT sec.semester, sec.year FROM teaches te
+                      JOIN section sec ON sec.id = te.section_id
+                      WHERE te.instructor_id = %s ORDER BY sec.year DESC;""", [session["instructor_id"]])
+    term_list = cursor.fetchall()
+    cursor.close()
+    return render_template("teacher/home.html", instructor=instructor, sections=sections,
+                           term_list=term_list, selected=selected)
+
+
+@app.route("/teacher/section/<int:id>", methods=["GET", "POST"])
+def teacher_section(id):
+    if "loggedin" not in session or session["role"] != "instructor":
+        return redirect(url_for("login"))
+    if not teaches(id):
+        return redirect(url_for("teacher"))
+    msg = ""
+    cursor = conn.cursor()
+
+    if request.method == "POST":
+        student_id = request.form["student_id"]
+        if request.form["action"] == "remove":
+            # using stored procedures
+            cursor.execute("call stu_drop(%s, %s);", [student_id, id])
+            conn.commit()
+            msg = "Student removed from the section!"
+        else:
+            grade = request.form["grade"]
+            if grade not in GRADE_POINTS:
+                msg = "Please pick a grade!"
+            else:
+                # using stored procedures
+                cursor.execute("call stu_updateGrade(%s, %s, %s);", [student_id, id, grade])
+                conn.commit()
+                msg = "Grade saved!"
+
+    cursor.execute("""SELECT sec.id AS section_id, c.name AS course, sec.semester, sec.year,
+                             CONCAT(b.name, ' ', cl.room_number) AS room
+                      FROM section sec
+                      JOIN course c ON c.id = sec.course_id
+                      JOIN classroom cl ON cl.id = sec.classroom_id
+                      JOIN building b ON b.id = cl.building
+                      WHERE sec.id = %s;""", [id])
+    section = cursor.fetchone()
+    cursor.execute("""SELECT stu.id, stu.first_name, stu.last_name, tak.grade FROM takes tak
+                      JOIN student stu ON stu.id = tak.student_id
+                      WHERE tak.section_id = %s ORDER BY stu.last_name;""", [id])
+    roster = cursor.fetchall()
+    cursor.close()
+    return render_template("teacher/section.html", section=section, roster=roster,
+                           grades=list(GRADE_POINTS), msg=msg)
+
+
+@app.route("/teacher/advisees", methods=["GET", "POST"])
+def teacher_advisees():
+    if "loggedin" not in session or session["role"] != "instructor":
+        return redirect(url_for("login"))
+    msg = ""
+    cursor = conn.cursor()
+
+    if request.method == "POST":
+        student_id = request.form["student_id"]
+        try:
+            if request.form["action"] == "add":
+                cursor.execute("INSERT INTO advisors (instructor_id, student_id) VALUES (%s, %s);",
+                               [session["instructor_id"], student_id])
+                msg = "Advisee added!"
+            else:
+                cursor.execute("DELETE FROM advisors WHERE instructor_id = %s AND student_id = %s;",
+                               [session["instructor_id"], student_id])
+                msg = "Advisee removed!"
+            conn.commit()
+        except pymysql.Error as e:
+            print(e)
+            conn.rollback()
+            msg = "That didn't work! (you may already advise that student)"
+
+    cursor.execute("""SELECT stu.id, stu.first_name, stu.last_name, d.name AS dept_name FROM advisors ad
+                      JOIN student stu ON stu.id = ad.student_id
+                      JOIN department d ON d.id = stu.dept
+                      WHERE ad.instructor_id = %s ORDER BY stu.last_name;""", [session["instructor_id"]])
+    advisees = cursor.fetchall()
+    cursor.execute("SELECT id, first_name, last_name FROM student ORDER BY last_name;")
+    students = cursor.fetchall()
+    cursor.close()
+    return render_template("teacher/advisees.html", advisees=advisees, students=students, msg=msg)
+
+@app.route("/teacher/prereqs", methods=["GET", "POST"])
+def teacher_prereqs():
+    if "loggedin" not in session or session["role"] != "instructor":
+        return redirect(url_for("login"))
+    msg = ""
+    cursor = conn.cursor()
+    cursor.execute("call ins_read(%s);", [session["instructor_id"]])
+    instructor = cursor.fetchone()
+
+    if request.method == "POST":
+        course_id = request.form["course_id"]
+        required_id = request.form["required_id"]
+        try:
+            if request.form["action"] == "add":
+                cursor.execute("INSERT INTO prereq (required_id, desired_id) VALUES (%s, %s);", [required_id, course_id])
+                msg = "Prerequisite added!"
+            else:
+                cursor.execute("DELETE FROM prereq WHERE required_id = %s AND desired_id = %s;", [required_id, course_id])
+                msg = "Prerequisite removed!"
+            conn.commit()
+        except pymysql.Error as e:
+            print(e)
+            conn.rollback()
+            msg = "That didn't work! (a course can't require itself or the same course twice)"
+
+    cursor.execute("""SELECT p.desired_id AS course_id, c.name AS course, p.required_id, r.name AS required
+                      FROM prereq p
+                      JOIN course c ON c.id = p.desired_id
+                      JOIN course r ON r.id = p.required_id
+                      WHERE c.dept = %s ORDER BY c.name;""", [instructor["dept"]])
+    prereqs = cursor.fetchall()
+    cursor.execute("SELECT id, name FROM course WHERE dept = %s ORDER BY name;", [instructor["dept"]])
+    my_courses = cursor.fetchall()
+    cursor.execute("SELECT id, name FROM course ORDER BY name;")
+    all_courses = cursor.fetchall()
+    cursor.close()
+    return render_template("teacher/prereqs.html", prereqs=prereqs, my_courses=my_courses,
+                           all_courses=all_courses, msg=msg)
+
+
+@app.route("/teacher/info", methods=["GET", "POST"])
+def teacher_info():
+    if "loggedin" not in session or session["role"] != "instructor":
+        return redirect(url_for("login"))
+    msg = ""
+    cursor = conn.cursor()
+    cursor.execute("call ins_read(%s);", [session["instructor_id"]])
+    instructor = cursor.fetchone()
+
+    if request.method == "POST":
+        first_name = request.form["first_name"].strip()
+        last_name = request.form["last_name"].strip()
+        email = request.form["email"].strip()
+        password = request.form["password"].strip()
+        if not re.match(r"[^@]+@[^@]+\.[^@]+", email):
+            msg = "Invalid email address!"
+        else:
+            try:
+                cursor.execute("call ins_update(%s, %s, %s, %s, %s);",
+                               [session["instructor_id"], first_name, last_name, instructor["dept"], instructor["salary"]])
+                cursor.execute("UPDATE account SET email = %s WHERE id = %s;", [email, session["account_id"]])
+                if password:
+                    salt = os.urandom(16)
+                    hashed_password = hashlib.pbkdf2_hmac("sha512", password.encode(), salt, 600_000)
+                    storable = salt.hex() + ":" + hashed_password.hex()
+                    cursor.execute("UPDATE account SET password = %s WHERE id = %s;", [storable, session["account_id"]])
+                conn.commit()
+                session["email"] = email
+                msg = "Your information was updated!"
+            except pymysql.Error as e:
+                print(e)
+                conn.rollback()
+                msg = "Update failed! (that email may already be used)"
+        cursor.execute("call ins_read(%s);", [session["instructor_id"]])
+        instructor = cursor.fetchone()
+    cursor.close()
+    return render_template("teacher/info.html", instructor=instructor, email=session["email"], msg=msg)
 
 
 # This adds a student
