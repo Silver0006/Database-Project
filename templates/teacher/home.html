@@ -1,0 +1,60 @@
+{% extends '/include/layout.html' %}
+
+{% block title %}Instructor Home{% endblock %}
+
+{% block content %}
+<h2>Instructor Home Page</h2>
+<p>Welcome back, {{ instructor.first_name }} {{ instructor.last_name }}!</p>
+<div>
+    <table>
+        <tr>
+            <td>Instructor ID:</td>
+            <td>{{ instructor.id }}</td>
+        </tr>
+    </table>
+</div>
+<div>
+    <a href="{{ url_for('teacher_advisees') }}">My Advisees</a> |
+    <a href="{{ url_for('teacher_prereqs') }}">Course Prerequisites</a> |
+    <a href="{{ url_for('teacher_info') }}">My Information</a> |
+    <a href="{{ url_for('logout') }}">Logout</a>
+</div>
+<h2>Sections I Teach</h2>
+<form method="post" action="{{ url_for('teacher') }}">
+    <div>
+    <label for="srt_term">Semester</label>
+    <select name="srt_term" id="srt_term" onchange="this.form.submit()">
+        <option value="All" {% if selected == 'All' %}selected{% endif %}>All</option>
+    {% for element in term_list %}
+        {% set term = element.semester ~ ' ' ~ element.year %}
+        <option value="{{ term }}" {% if selected == term %}selected{% endif %}>{{ term }}</option>
+    {% endfor %}
+    </select>
+    </div>
+</form>
+<table>
+    <tr>
+        <th>Section</th>
+        <th>Course</th>
+        <th>Credits</th>
+        <th>Semester</th>
+        <th>Room</th>
+        <th>Students</th>
+        <th>Roster</th>
+    </tr>
+{% for element in sections %}
+    <tr>
+        <td>{{ element.section_id }}</td>
+        <td>{{ element.course }}</td>
+        <td>{{ element.credits }}</td>
+        <td>{{ element.semester }} {{ element.year }}</td>
+        <td>{{ element.room }}</td>
+        <td>{{ element.enrolled }}</td>
+        <td><a href="{{ url_for('teacher_section', id=element.section_id) }}">Roster &amp; Grades</a></td>
+    </tr>
+{% endfor %}
+</table>
+{% if not sections %}
+<p>You are not teaching any sections in this semester.</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,71 @@
+{% extends '/include/layout.html' %}
+
+{% block title %}Section Roster{% endblock %}
+
+{% block content %}
+<h2>Section Roster</h2>
+<div>
+    <p>The section details are below:</p>
+    <table>
+        <tr>
+            <td>Section:</td>
+            <td>{{ section.section_id }}</td>
+        </tr>
+        <tr>
+            <td>Course:</td>
+            <td>{{ section.course }}</td>
+        </tr>
+        <tr>
+            <td>Semester:</td>
+            <td>{{ section.semester }} {{ section.year }}</td>
+        </tr>
+        <tr>
+            <td>Room:</td>
+            <td>{{ section.room }}</td>
+        </tr>
+    </table>
+</div>
+{% if msg %}
+<p>{{ msg }}</p>
+{% endif %}
+<table>
+    <tr>
+        <th>Student ID</th>
+        <th>Name</th>
+        <th>Grade</th>
+        <th>Submit / Change Grade</th>
+        <th>Remove</th>
+    </tr>
+{% for element in roster %}
+    <tr>
+        <td>{{ element.id }}</td>
+        <td>{{ element.first_name }} {{ element.last_name }}</td>
+        <td>{{ element.grade or 'No grade yet' }}</td>
+        <td>
+            <form method="post" action="{{ url_for('teacher_section', id=section.section_id) }}">
+                <input type="hidden" name="student_id" value="{{ element.id }}">
+                <input type="hidden" name="action" value="grade">
+                <select name="grade">
+                    <option value="">--</option>
+                {% for g in grades %}
+                    <option value="{{ g }}" {% if element.grade == g %}selected{% endif %}>{{ g }}</option>
+                {% endfor %}
+                </select>
+                <input type="submit" value="Submit">
+            </form>
+        </td>
+        <td>
+            <form method="post" action="{{ url_for('teacher_section', id=section.section_id) }}">
+                <input type="hidden" name="student_id" value="{{ element.id }}">
+                <input type="hidden" name="action" value="remove">
+                <input type="submit" value="Remove">
+            </form>
+        </td>
+    </tr>
+{% endfor %}
+</table>
+{% if not roster %}
+<p>No students are registered for this section.</p>
+{% endif %}
+<a href="{{ url_for('teacher') }}">Back to Home</a>
+{% endblock %}

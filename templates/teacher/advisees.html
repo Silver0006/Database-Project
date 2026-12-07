@@ -1,0 +1,49 @@
+{% extends '/include/layout.html' %}
+
+{% block title %}My Advisees{% endblock %}
+
+{% block content %}
+<h2>My Advisees</h2>
+<p>Add or remove the students you advise.</p>
+<form method="post" action="{{ url_for('teacher_advisees') }}">
+    <div>
+    <label for="student_id">Please select a student</label>
+    <select name="student_id" id="student_id">
+    {% for element in students %}
+        <option value="{{ element.id }}">{{ element.first_name }} {{ element.last_name }} (ID {{ element.id }})</option>
+    {% endfor %}
+    </select>
+    </div>
+    <input type="hidden" name="action" value="add">
+    <input type="submit" value="Add Advisee">
+</form>
+{% if msg %}
+<p>{{ msg }}</p>
+{% endif %}
+<table>
+    <tr>
+        <th>Student ID</th>
+        <th>Name</th>
+        <th>Department</th>
+        <th>Remove</th>
+    </tr>
+{% for element in advisees %}
+    <tr>
+        <td>{{ element.id }}</td>
+        <td>{{ element.first_name }} {{ element.last_name }}</td>
+        <td>{{ element.dept_name }}</td>
+        <td>
+            <form method="post" action="{{ url_for('teacher_advisees') }}">
+                <input type="hidden" name="student_id" value="{{ element.id }}">
+                <input type="hidden" name="action" value="remove">
+                <input type="submit" value="Remove">
+            </form>
+        </td>
+    </tr>
+{% endfor %}
+</table>
+{% if not advisees %}
+<p>You don't advise any students yet.</p>
+{% endif %}
+<a href="{{ url_for('teacher') }}">Back to Home</a>
+{% endblock %}

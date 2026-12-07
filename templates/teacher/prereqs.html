@@ -1,0 +1,56 @@
+{% extends '/include/layout.html' %}
+
+{% block title %}Course Prerequisites{% endblock %}
+
+{% block content %}
+<h2>Course Prerequisites</h2>
+<p>Change the prerequisites of the courses in your department.</p>
+<form method="post" action="{{ url_for('teacher_prereqs') }}">
+    <div>
+    <label for="course_id">Please select your course</label>
+    <select name="course_id" id="course_id">
+    {% for element in my_courses %}
+        <option value="{{ element.id }}">{{ element.name }}</option>
+    {% endfor %}
+    </select>
+    </div>
+    <div>
+    <label for="required_id">Please select the course that must be passed first</label>
+    <select name="required_id" id="required_id">
+    {% for element in all_courses %}
+        <option value="{{ element.id }}">{{ element.name }}</option>
+    {% endfor %}
+    </select>
+    </div>
+    <input type="hidden" name="action" value="add">
+    <input type="submit" value="Add Prerequisite">
+</form>
+{% if msg %}
+<p>{{ msg }}</p>
+{% endif %}
+<table>
+    <tr>
+        <th>Course</th>
+        <th>Prerequisite</th>
+        <th>Remove</th>
+    </tr>
+{% for element in prereqs %}
+    <tr>
+        <td>{{ element.course }}</td>
+        <td>{{ element.required }}</td>
+        <td>
+            <form method="post" action="{{ url_for('teacher_prereqs') }}">
+                <input type="hidden" name="course_id" value="{{ element.course_id }}">
+                <input type="hidden" name="required_id" value="{{ element.required_id }}">
+                <input type="hidden" name="action" value="remove">
+                <input type="submit" value="Remove">
+            </form>
+        </td>
+    </tr>
+{% endfor %}
+</table>
+{% if not prereqs %}
+<p>No courses in your department have prerequisites yet.</p>
+{% endif %}
+<a href="{{ url_for('teacher') }}">Back to Home</a>
+{% endblock %}
