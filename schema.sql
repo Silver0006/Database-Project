@@ -61,7 +61,7 @@ CREATE TABLE IF NOT EXISTS account(
     flags TINYINT,
     FOREIGN KEY (instructor_id) REFERENCES instructor(id),
     FOREIGN KEY (student_id) REFERENCES student(id),
-    CHECK ((instructor_id IS NOT NULL AND student_id IS NULL) OR (instructor_id IS NULL AND student_id IS NOT NULL))
+    CHECK ((instructor_id IS NOT NULL AND student_id IS NULL) OR (instructor_id IS NULL AND student_id IS NOT NULL) OR (flags & 1 != 0))
 );
 
 CREATE TABLE IF NOT EXISTS course(

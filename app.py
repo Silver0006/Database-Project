@@ -35,6 +35,7 @@ def database_init():
 
 get_connection()
 database_init()
+app.secret_key = os.urandom(32) # This is fine for tests
 
 HOME_PAGE = {'admin': 'adm', 'instructor': 'teacher', 'student': 'student'}
 
@@ -54,23 +55,28 @@ def login():
         return redirect(url_for(HOME_PAGE[session['role']]))
     msg = ""
     if request.method == 'POST':
-        cur.execute("SELECT * FROM account WHERE email = %s AND password = SHA2(%s, 256);",
-                    (request.form['email'].strip(), request.form['password']))
+        password = request.form['password'].strip()
+        cur.execute("SELECT * FROM account WHERE email = %s;",
+                    (request.form['email'].strip(),))
         account = cur.fetchone()
+        
         if account:
-            session.clear()
-            session['loggedin'] = True
-            session['account_id'] = account['id']
-            session['email'] = account['email']
-            session['instructor_id'] = account['instructor_id']
-            session['student_id'] = account['student_id']
-            if account['flags'] == 1:                 # flags = 1 -> administrator
-                session['role'] = 'admin'
-            elif account['instructor_id']:
-                session['role'] = 'instructor'
-            else:
-                session['role'] = 'student'
-            return redirect(url_for(HOME_PAGE[session['role']]))
+            salt, hash = account['password'].split(':')
+            testHash = hashlib.pbkdf2_hmac("sha512", password.encode(), bytes.fromhex(salt), 600_000)
+            if bytes.fromhex(hash) == testHash:
+                session.clear()
+                session['loggedin'] = True
+                session['account_id'] = account['id']
+                session['email'] = account['email']
+                session['instructor_id'] = account['instructor_id']
+                session['student_id'] = account['student_id']
+                if account['flags'] == 1:                 # flags = 1 -> administrator
+                    session['role'] = 'admin'
+                elif account['instructor_id']:
+                    session['role'] = 'instructor'
+                else:
+                    session['role'] = 'student'
+                return redirect(url_for(HOME_PAGE[session['role']]))
         msg = "Incorrect email or password"
     return render_template('login.html', msg=msg)
 
@@ -81,16 +87,66 @@ def logout():
 
 @app.route('/signup', methods=['GET', 'POST'])
 def signup():
-    salt = os.urandom(16)
-    hashed_password = hashlib.pbkdf2_hmac("sha512", password.encode(), salt, 600_000)
-    storeable = salt.hex() + ":" + hashed_password.hex()
-    pass
+    cur.execute("SELECT DISTINCT name FROM department")
+    dept_list = cur.fetchall()
+    # Special checks
+    cur.execute("SELECT * FROM account WHERE flags & 1 != 0;")
+    admin_yet: bool = cur.fetchone() 
+
+    # Handle signup request
+    if request.method == 'POST':
+        valid: bool = True
+        status = []
+        email = request.form.get('email')
+        password = request.form.get('password')
+        
+
+        # Validity checks
+        if email is None:
+            status.append("No email was entered") 
+            valid = False
+        else:
+            email = email.strip()
+        if password is None:
+            status.append("No password was entered") 
+            valid = False
+        else:
+            password = password.strip()
+        cur.execute("SELECT * FROM account WHERE email = %s;", (email,))
+        match = cur.fetchone()
+        if match:
+            status.append("This email is already in use. Try another")
+            valid = False
+        
+
+        if admin_yet:
+            if dept_list is None:
+                status.append("No departments exist. Please contact admin") 
+                valid = False
+
+
+        if valid:
+            try:
+                salt = os.urandom(16)
+                hashed_password = hashlib.pbkdf2_hmac("sha512", password.encode(), salt, 600_000)
+                storable = salt.hex() + ":" + hashed_password.hex()
+                admin = 0 if admin_yet else 1
+                cur.execute("INSERT INTO account (email, password, flags) VALUES (%s, %s, %s);",
+                            (email, storable, admin))
+                status.append("User added succesfully")
+            except Exception as e:
+                conn.rollback()
+                status.append(f"Signup failed {e}")
+            else:
+                conn.commit()
+        return render_template('signup.html', status=status, dept_list=dept_list, admin_yet=admin_yet)
+    return render_template('signup.html', dept_list=dept_list, admin_yet=admin_yet)
 
 @app.route('/admin')
 def adm():
     if not logged_in_as('admin'):
         return redirect(url_for('login'))
-    return render_template('admin.html')
+    return render_template('admin/admin_home.html')
 
 def current_semester():
     today = date.today()
@@ -327,15 +383,10 @@ def teacher():
     return render_template('teacher.html', classes=classes)
 
 
-
-# Add student to database
-# ID, Name, Dept
-# Dept uses dropdown
-# Default student has zero credit unless transfered.
-# Give user prompt to provide credit if student transfered
+# This adds a student
 @app.route('/enroll', methods=['GET', 'POST'])
 def enroll():
-    cur.execute("SELECT DISTINCT dept_name FROM department")
+    cur.execute("SELECT DISTINCT name FROM department")
     dept_list = cur.fetchall()
     if request.method == 'POST':
         stu_id = request.form.get('stu_id').strip()
@@ -356,6 +407,7 @@ def enroll():
 
     return render_template('enroll.html', list = dept_list)
 
+# This can schedule a student to a class
 @app.route('/schedule/<int:id>', methods=['GET', 'POST'])
 def schedule_id(id):
     if id is None:
