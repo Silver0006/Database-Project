@@ -47,7 +47,7 @@ def index():
     return render_template('index.html')
 
 
-@app.route('/login')
+@app.route('/login', methods=['GET', 'POST'])
 def login():
     if session.get("loggedin"):
         return redirect(url_for(HOME_PAGE[session['role']]))
