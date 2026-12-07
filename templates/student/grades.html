@@ -1,0 +1,25 @@
+{% extends '/include/layout.html' %}
+
+{% block title %}Final Grades{% endblock %}
+
+{% block content %}
+<h2>Final Grades</h2>
+<p>GPA: {{ gpa if gpa is not none else 'No grades yet' }}</p>
+<table>
+    <tr>
+        <th>Course</th>
+        <th>Semester</th>
+        <th>Credits</th>
+        <th>Grade</th>
+    </tr>
+{% for element in grades %}
+    <tr>
+        <td>{{ element.course }}</td>
+        <td>{{ element.semester }} {{ element.year }}</td>
+        <td>{{ element.credits }}</td>
+        <td>{{ element.grade }}</td>
+    </tr>
+{% endfor %}
+</table>
+<a href="{{ url_for('student') }}">Back to Home</a>
+{% endblock %}

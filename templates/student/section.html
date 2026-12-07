@@ -1,0 +1,64 @@
+{% extends '/include/layout.html' %}
+
+{% block title %}Section Information{% endblock %}
+
+{% block content %}
+<h2>Section Information</h2>
+<div>
+    <p>The section details are below:</p>
+    <table>
+        <tr>
+            <td>Section:</td>
+            <td>{{ section.section_id }}</td>
+        </tr>
+        <tr>
+            <td>Course:</td>
+            <td>{{ section.course }}</td>
+        </tr>
+        <tr>
+            <td>Department:</td>
+            <td>{{ section.dept_name }}</td>
+        </tr>
+        <tr>
+            <td>Credits:</td>
+            <td>{{ section.credits }}</td>
+        </tr>
+        <tr>
+            <td>Semester:</td>
+            <td>{{ section.semester }} {{ section.year }}</td>
+        </tr>
+        <tr>
+            <td>Instructor:</td>
+            <td>{{ section.instructor or 'TBA' }}</td>
+        </tr>
+        <tr>
+            <td>Room:</td>
+            <td>{{ section.room }}</td>
+        </tr>
+        <tr>
+            <td>Seats Taken:</td>
+            <td>{{ section.enrolled }} / {{ section.capacity }}</td>
+        </tr>
+        <tr>
+            <td>Prerequisites:</td>
+            <td>{{ section.prereqs or 'None' }}</td>
+        </tr>
+    </table>
+</div>
+<h2>Meeting Times</h2>
+<table>
+    <tr>
+        <th>Date</th>
+        <th>Start</th>
+        <th>End</th>
+    </tr>
+{% for element in times %}
+    <tr>
+        <td>{{ element.date }}</td>
+        <td>{{ element.start_time }}</td>
+        <td>{{ element.end_time }}</td>
+    </tr>
+{% endfor %}
+</table>
+<a href="{{ url_for('student') }}">Back to Home</a>
+{% endblock %}

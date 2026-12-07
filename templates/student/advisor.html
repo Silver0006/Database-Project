@@ -1,0 +1,33 @@
+{% extends '/include/layout.html' %}
+
+{% block title %}My Advisor{% endblock %}
+
+{% block content %}
+<h2>My Advisor</h2>
+{% for element in advisors %}
+<div>
+    <p>Your advisor's details are below:</p>
+    <table>
+        <tr>
+            <td>Instructor ID:</td>
+            <td>{{ element.id }}</td>
+        </tr>
+        <tr>
+            <td>Name:</td>
+            <td>{{ element.first_name }} {{ element.last_name }}</td>
+        </tr>
+        <tr>
+            <td>Department:</td>
+            <td>{{ element.dept_name }}</td>
+        </tr>
+        <tr>
+            <td>Email:</td>
+            <td>{{ element.email or '' }}</td>
+        </tr>
+    </table>
+</div>
+{% else %}
+<p>You do not have an advisor yet.</p>
+{% endfor %}
+<a href="{{ url_for('student') }}">Back to Home</a>
+{% endblock %}

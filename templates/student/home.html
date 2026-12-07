@@ -1,0 +1,50 @@
+{% extends '/include/layout.html' %}
+
+{% block title %}Student Home{% endblock %}
+
+{% block content %}
+<h2>Student Home Page</h2>
+<p>Welcome back, {{ student.first_name }} {{ student.last_name }}!</p>
+<div>
+    <table>
+        <tr>
+            <td>Student ID:</td>
+            <td>{{ student.id }}</td>
+        </tr>
+        <tr>
+            <td>Semester:</td>
+            <td>{{ semester }} {{ year }}</td>
+        </tr>
+    </table>
+</div>
+<div>
+    <a href="{{ url_for('student_register') }}">Register for Classes</a> |
+    <a href="{{ url_for('student_courses') }}">My Courses</a> |
+    <a href="{{ url_for('student_grades') }}">Final Grades</a> |
+    <a href="{{ url_for('student_advisor') }}">My Advisor</a> |
+    <a href="{{ url_for('student_info') }}">My Information</a> |
+    <a href="{{ url_for('logout') }}">Logout</a>
+</div>
+<h2>My Classes This Semester</h2>
+<table>
+    <tr>
+        <th>Section</th>
+        <th>Course</th>
+        <th>Credits</th>
+        <th>Room</th>
+        <th>Grade</th>
+    </tr>
+{% for element in classes %}
+    <tr>
+        <td><a href="{{ url_for('student_section', id=element.section_id) }}">{{ element.section_id }}</a></td>
+        <td>{{ element.course }}</td>
+        <td>{{ element.credits }}</td>
+        <td>{{ element.room }}</td>
+        <td>{{ element.grade or 'In progress' }}</td>
+    </tr>
+{% endfor %}
+</table>
+{% if not classes %}
+<p>You are not registered for any classes this semester.</p>
+{% endif %}
+{% endblock %}

@@ -1,5 +1,5 @@
 from flask import Flask, render_template, request, url_for, redirect, session
-import pymysql, sys, hashlib, os
+import pymysql, sys, hashlib, os, re
 from pymysql.constants import CLIENT
 from datetime import date
 

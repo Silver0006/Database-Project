@@ -1,0 +1,50 @@
+{% extends '/include/layout.html' %}
+
+{% block title %}My Courses{% endblock %}
+
+{% block content %}
+<h2>My Courses</h2>
+<p>Pick a semester to see the courses you took or are taking.</p>
+<form method="post" action="{{ url_for('student_courses') }}">
+    <div>
+    <label for="srt_term">Semester</label>
+    <select name="srt_term" id="srt_term" onchange="this.form.submit()">
+        <option value="All" {% if selected == 'All' %}selected{% endif %}>All</option>
+    {% for element in term_list %}
+        {% set term = element.semester ~ ' ' ~ element.year %}
+        <option value="{{ term }}" {% if selected == term %}selected{% endif %}>{{ term }}</option>
+    {% endfor %}
+    </select>
+    </div>
+</form>
+<table>
+    <tr>
+        <th>Section</th>
+        <th>Course</th>
+        <th>Credits</th>
+        <th>Semester</th>
+        <th>Status</th>
+        <th>Grade</th>
+        <th>Drop</th>
+    </tr>
+{% for element in classes %}
+    <tr>
+        <td><a href="{{ url_for('student_section', id=element.section_id) }}">{{ element.section_id }}</a></td>
+        <td>{{ element.course }}</td>
+        <td>{{ element.credits }}</td>
+        <td>{{ element.semester }} {{ element.year }}</td>
+        <td>{% if element.grade %}Completed{% else %}In progress{% endif %}</td>
+        <td>{{ element.grade or '' }}</td>
+        <td>
+        {% if not element.grade %}
+            <form method="post" action="{{ url_for('student_register') }}">
+                <input type="hidden" name="section_id" value="{{ element.section_id }}">
+                <input type="hidden" name="action" value="drop">
+                <input type="submit" value="Drop">
+            </form>
+        {% endif %}
+        </td>
+    </tr>
+{% endfor %}
+</table>
+{% endblock %}

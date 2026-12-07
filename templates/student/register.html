@@ -1,0 +1,47 @@
+{% extends '/include/layout.html' %}
+
+{% block title %}Register{% endblock %}
+
+{% block content %}
+<h2>Register for Classes</h2>
+<p>Sections for this semester and later.</p>
+{% if msg %}
+<p>{{ msg }}</p>
+{% endif %}
+<table>
+    <tr>
+        <th>Section</th>
+        <th>Course</th>
+        <th>Credits</th>
+        <th>Semester</th>
+        <th>Instructor</th>
+        <th>Room</th>
+        <th>Seats Taken</th>
+        <th>Register / Drop</th>
+    </tr>
+{% for element in sections %}
+    <tr>
+        <td><a href="{{ url_for('student_section', id=element.section_id) }}">{{ element.section_id }}</a></td>
+        <td>{{ element.course }}</td>
+        <td>{{ element.credits }}</td>
+        <td>{{ element.semester }} {{ element.year }}</td>
+        <td>{{ element.instructor or 'TBA' }}</td>
+        <td>{{ element.room }}</td>
+        <td>{{ element.enrolled }} / {{ element.capacity }}</td>
+        <td>
+            <form method="post" action="{{ url_for('student_register') }}">
+                <input type="hidden" name="section_id" value="{{ element.section_id }}">
+            {% if element.mine %}
+                <input type="hidden" name="action" value="drop">
+                <input type="submit" value="Drop">
+            {% else %}
+                <input type="hidden" name="action" value="register">
+                <input type="submit" value="Register">
+            {% endif %}
+            </form>
+        </td>
+    </tr>
+{% endfor %}
+</table>
+<a href="{{ url_for('student') }}">Back to Home</a>
+{% endblock %}
