@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS instructor(
     first_name VARCHAR(50),
     last_name VARCHAR(50),
     dept INTEGER NOT NULL,
-    salary DECIMAL(12,2) NOT NULL,
+    salary DECIMAL(12,2),
     FOREIGN KEY (dept) REFERENCES department(id)
 );
 

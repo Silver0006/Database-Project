@@ -87,7 +87,7 @@ def logout():
 
 @app.route('/signup', methods=['GET', 'POST'])
 def signup():
-    cur.execute("SELECT DISTINCT name FROM department;")
+    cur.execute("SELECT DISTINCT * FROM department;")
     dept_list = cur.fetchall()
     # Special checks
     cur.execute("SELECT * FROM account WHERE flags & 1 != 0;")
@@ -130,8 +130,24 @@ def signup():
                 hashed_password = hashlib.pbkdf2_hmac("sha512", password.encode(), salt, 600_000)
                 storable = salt.hex() + ":" + hashed_password.hex()
                 admin = 0 if admin_yet else 1
-                cur.execute("INSERT INTO account (email, password, flags) VALUES (%s, %s, %s);",
-                            (email, storable, admin))
+                account_type = request.form.get('account_type')
+                account_dept = request.form.get('account_dept')
+                if account_type == 'Student':
+                    cur.execute("INSERT INTO student (dept) VALUES (%s);",
+                                (account_dept,))
+                    stu_id = cur.lastrowid
+                    cur.execute("INSERT INTO account (email, password, student_id, flags) VALUES (%s, %s, %s, %s);",
+                                (email, storable, stu_id, admin))
+                elif account_type == 'Instructor': 
+                    cur.execute("INSERT INTO instructor (dept) VALUES (%s);",
+                                (account_dept,))
+                    ins_id = cur.lastrowid
+                    cur.execute("INSERT INTO account (email, password, instructor_id, flags) VALUES (%s, %s, %s, %s);",
+                                (email, storable, ins_id, admin))
+
+                else:
+                    cur.execute("INSERT INTO account (email, password, flags) VALUES (%s, %s, %s);",
+                                (email, storable, admin))
                 status.append("User added succesfully")
             except Exception as e:
                 conn.rollback()

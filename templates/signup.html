@@ -26,7 +26,7 @@
             <label for="account_dept">Please select a department</label>
             <select name="account_dept" id="account_dept">
             {% for element in dept_list %}
-                <option value="{{ element.dept_name }}">{{ element.dept_name }}</option>
+                <option value="{{ element.id }}">{{ element.name }}</option>
             {% endfor %}
             </select>
         {% endif %}
