@@ -1,0 +1,27 @@
+{% extends '/include/layout.html' %}
+
+{% block title %}My Information{% endblock %}
+
+{% block content %}
+<h2>My Information</h2>
+<p>Change your email or password. Your ID can't be changed.</p>
+<form method="post" action="{{ url_for('admin_info') }}">
+    <div>
+    <label for="acc_id">Account ID #</label>
+    <input id="acc_id" value="{{ account_id }}" disabled>
+    </div>
+    <div>
+    <label for="email">Email</label>
+    <input name="email" id="email" value="{{ email }}" required>
+    </div>
+    <div>
+    <label for="password">New password (leave blank to keep your current password)</label>
+    <input name="password" id="password" type="password">
+    </div>
+    <input type="submit" value="Submit">
+</form>
+{% if msg %}
+<p>{{ msg }}</p>
+{% endif %}
+<a href="{{ url_for('adm') }}">Back to Home</a>
+{% endblock %}

@@ -1,0 +1,119 @@
+{% extends '/include/layout.html' %}
+
+{% block title %}Reports{% endblock %}
+
+{% block content %}
+<h2>Reports</h2>
+
+<h2>Average Grade by Department</h2>
+<table>
+    <tr>
+        <th>Department</th>
+        <th>Average GPA</th>
+    </tr>
+{% for element in dept_averages %}
+    <tr>
+        <td>{{ element.department }}</td>
+        <td>{{ element.average }}</td>
+    </tr>
+{% endfor %}
+</table>
+
+<h2>Average Grade of a Course over Semesters</h2>
+<form method="post" action="{{ url_for('admin_reports') }}">
+    <div>
+    <label for="course_id">Course</label>
+    <select name="course_id" id="course_id">
+    {% for course in courses %}
+        <option value="{{ course.id }}" {% if form.course_id == course.id|string %}selected{% endif %}>{{ course.name }}</option>
+    {% endfor %}
+    </select>
+    <label for="from_term">From</label>
+    <select name="from_term" id="from_term">
+    {% for element in term_list %}
+        {% set term = element.semester ~ ' ' ~ element.year %}
+        <option value="{{ term }}" {% if form.from_term == term %}selected{% endif %}>{{ term }}</option>
+    {% endfor %}
+    </select>
+    <label for="to_term">To</label>
+    <select name="to_term" id="to_term">
+    {% for element in term_list %}
+        {% set term = element.semester ~ ' ' ~ element.year %}
+        <option value="{{ term }}" {% if form.to_term == term %}selected{% endif %}>{{ term }}</option>
+    {% endfor %}
+    </select>
+    </div>
+    <input type="submit" value="Submit">
+</form>
+<table>
+    <tr>
+        <th>Semester</th>
+        <th>Average GPA</th>
+    </tr>
+{% for element in course_averages %}
+    <tr>
+        <td>{{ element.semester }} {{ element.year }}</td>
+        <td>{{ element.average }}</td>
+    </tr>
+{% endfor %}
+</table>
+
+<h2>Best and Worst Classes in a Semester</h2>
+<form method="post" action="{{ url_for('admin_reports') }}">
+    <div>
+    <label for="term">Semester</label>
+    <select name="term" id="term" onchange="this.form.submit()">
+        <option value="">Choose...</option>
+    {% for element in term_list %}
+        {% set term = element.semester ~ ' ' ~ element.year %}
+        <option value="{{ term }}" {% if form.term == term %}selected{% endif %}>{{ term }}</option>
+    {% endfor %}
+    </select>
+    </div>
+</form>
+{% if class_averages %}
+<table>
+    <tr>
+        <td>Best:</td>
+        <td>{{ class_averages[0].course }} (section {{ class_averages[0].section_id }}) - {{ class_averages[0].average }}</td>
+    </tr>
+    <tr>
+        <td>Worst:</td>
+        <td>{{ class_averages[-1].course }} (section {{ class_averages[-1].section_id }}) - {{ class_averages[-1].average }}</td>
+    </tr>
+</table>
+<table>
+    <tr>
+        <th>Section</th>
+        <th>Course</th>
+        <th>Average GPA</th>
+    </tr>
+{% for element in class_averages %}
+    <tr>
+        <td>{{ element.section_id }}</td>
+        <td>{{ element.course }}</td>
+        <td>{{ element.average }}</td>
+    </tr>
+{% endfor %}
+</table>
+{% elif form.term %}
+<p>No graded classes in {{ form.term }}.</p>
+{% endif %}
+
+<h2>Students by Department</h2>
+<table>
+    <tr>
+        <th>Department</th>
+        <th>All Students (past and current)</th>
+        <th>Enrolled Now ({{ semester }} {{ year }})</th>
+    </tr>
+{% for element in total_students %}
+    <tr>
+        <td>{{ element.department }}</td>
+        <td>{{ element.students }}</td>
+        <td>{{ current_students[loop.index0].students }}</td>
+    </tr>
+{% endfor %}
+</table>
+<a href="{{ url_for('adm') }}">Back to Home</a>
+{% endblock %}

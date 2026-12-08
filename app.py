@@ -650,6 +650,391 @@ def search_name(id):
 
         return render_template('list.html', list = name_list)
 
+def db_error(e):
+    print(e)
+    if e.args[0] == 1451:
+        return "Can't delete this, other records still use it!"
+    if e.args[0] == 1062:
+        return "That already exists!"
+    return "That didn't work! " + str(e.args[1])
+
+def hash_password(password):
+    salt = os.urandom(16)
+    hashed_password = hashlib.pbkdf2_hmac("sha512", password.encode(), salt, 600_000)
+    return salt.hex() + ":" + hashed_password.hex()
+
+def term_value(term):
+    semester, year = term.split()
+    return int(year) * 10 + ["Winter", "Spring", "Summer", "Fall"].index(semester) + 1
+
+TERM_SQL = "sec.year * 10 + FIELD(sec.semester, 'Winter', 'Spring', 'Summer', 'Fall')"
+
+POINTS_SQL = "CASE t.grade " + " ".join(f"WHEN '{g}' THEN {p}" for g, p in GRADE_POINTS.items()) + " END"
+
+
+@app.route("/admin/courses", methods=["GET", "POST"])
+def admin_courses():
+    if "loggedin" not in session or session["role"] != "admin":
+        return redirect(url_for("login"))
+    msg = ""
+    cursor = conn.cursor()
+    if request.method == "POST":
+        f = request.form
+        try:
+            if f["action"] == "add":
+                cursor.execute("INSERT INTO course (name, dept, credits) VALUES (%s, %s, %s);",
+                               [f["name"], f["dept"], f["credits"]])
+            elif f["action"] == "update":
+                cursor.execute("UPDATE course SET name = %s, dept = %s, credits = %s WHERE id = %s;",
+                               [f["name"], f["dept"], f["credits"], f["id"]])
+            else:
+                cursor.execute("DELETE FROM course WHERE id = %s;", [f["id"]])
+            conn.commit()
+            msg = "Saved!"
+        except pymysql.Error as e:
+            conn.rollback()
+            msg = db_error(e)
+    cursor.execute("SELECT * FROM course ORDER BY name;")
+    courses = cursor.fetchall()
+    cursor.execute("SELECT id, name FROM department ORDER BY name;")
+    depts = cursor.fetchall()
+    cursor.close()
+    return render_template("admin/courses.html", courses=courses, depts=depts, msg=msg)
+
+
+@app.route("/admin/sections", methods=["GET", "POST"])
+def admin_sections():
+    if "loggedin" not in session or session["role"] != "admin":
+        return redirect(url_for("login"))
+    msg = ""
+    cursor = conn.cursor()
+    if request.method == "POST":
+        f = request.form
+        try:
+            if f["action"] == "add":
+                cursor.execute("INSERT INTO section (id, year, semester, classroom_id, course_id) VALUES (%s, %s, %s, %s, %s);",
+                               [f["id"], f["year"], f["semester"], f["classroom_id"], f["course_id"]])
+                cursor.execute("INSERT INTO scheduled (section_id, time_id) VALUES (%s, %s);", [f["id"], f["time_id"]])
+            elif f["action"] == "update":
+                cursor.execute("call sec_update(%s, %s, %s, %s, %s);",
+                               [f["id"], f["year"], f["semester"], f["classroom_id"], f["course_id"]])
+                cursor.execute("DELETE FROM scheduled WHERE section_id = %s;", [f["id"]])
+                cursor.execute("INSERT INTO scheduled (section_id, time_id) VALUES (%s, %s);", [f["id"], f["time_id"]])
+            else:
+                cursor.execute("DELETE FROM scheduled WHERE section_id = %s;", [f["id"]])
+                cursor.execute("call sec_delete(%s);", [f["id"]])
+            conn.commit()
+            msg = "Saved!"
+        except pymysql.Error as e:
+            conn.rollback()
+            msg = db_error(e)
+    cursor.execute("""SELECT sec.*, (SELECT MIN(time_id) FROM scheduled WHERE section_id = sec.id) AS time_id
+                      FROM section sec ORDER BY sec.year DESC, sec.id;""")
+    sections = cursor.fetchall()
+    cursor.execute("SELECT id, name FROM course ORDER BY name;")
+    courses = cursor.fetchall()
+    cursor.execute("""SELECT cl.id, CONCAT(b.name, ' ', cl.room_number) AS room FROM classroom cl
+                      JOIN building b ON b.id = cl.building ORDER BY room;""")
+    rooms = cursor.fetchall()
+    cursor.execute("SELECT id, date, start_time, end_time FROM time_slot ORDER BY date, start_time;")
+    times = cursor.fetchall()
+    cursor.close()
+    return render_template("admin/sections.html", sections=sections, courses=courses, rooms=rooms,
+                           times=times, semesters=["Spring", "Summer", "Fall", "Winter"], msg=msg)
+
+
+@app.route("/admin/teaches", methods=["GET", "POST"])
+def admin_teaches():
+    if "loggedin" not in session or session["role"] != "admin":
+        return redirect(url_for("login"))
+    msg = ""
+    cursor = conn.cursor()
+    if request.method == "POST":
+        f = request.form
+        try:
+            if f["action"] == "add":
+                cursor.execute("call ins_teach(%s, %s);", [f["instructor_id"], f["section_id"]])
+            elif f["action"] == "update":
+                cursor.execute("UPDATE teaches SET instructor_id = %s WHERE instructor_id = %s AND section_id = %s;",
+                               [f["new_instructor_id"], f["instructor_id"], f["section_id"]])
+            else:
+                cursor.execute("DELETE FROM teaches WHERE instructor_id = %s AND section_id = %s;",
+                               [f["instructor_id"], f["section_id"]])
+            conn.commit()
+            msg = "Saved!"
+        except pymysql.Error as e:
+            conn.rollback()
+            msg = db_error(e)
+    cursor.execute("""SELECT te.section_id, te.instructor_id, c.name AS course, sec.semester, sec.year
+                      FROM teaches te
+                      JOIN section sec ON sec.id = te.section_id
+                      JOIN course c ON c.id = sec.course_id
+                      ORDER BY sec.year DESC, te.section_id;""")
+    teaching = cursor.fetchall()
+    cursor.execute("""SELECT sec.id, c.name AS course, sec.semester, sec.year FROM section sec
+                      JOIN course c ON c.id = sec.course_id ORDER BY sec.year DESC, sec.id;""")
+    sections = cursor.fetchall()
+    cursor.execute("SELECT id, first_name, last_name FROM instructor ORDER BY last_name;")
+    instructors = cursor.fetchall()
+    cursor.close()
+    return render_template("admin/teaches.html", teaching=teaching, sections=sections,
+                           instructors=instructors, msg=msg)
+
+
+@app.route("/admin/classrooms", methods=["GET", "POST"])
+def admin_classrooms():
+    if "loggedin" not in session or session["role"] != "admin":
+        return redirect(url_for("login"))
+    msg = ""
+    cursor = conn.cursor()
+    if request.method == "POST":
+        f = request.form
+        try:
+            if f["action"] == "add":
+                cursor.execute("INSERT INTO classroom (building, room_number, capacity) VALUES (%s, %s, %s);",
+                               [f["building"], f["room_number"], f["capacity"]])
+            elif f["action"] == "update":
+                cursor.execute("UPDATE classroom SET building = %s, room_number = %s, capacity = %s WHERE id = %s;",
+                               [f["building"], f["room_number"], f["capacity"], f["id"]])
+            else:
+                cursor.execute("DELETE FROM classroom WHERE id = %s;", [f["id"]])
+            conn.commit()
+            msg = "Saved!"
+        except pymysql.Error as e:
+            conn.rollback()
+            msg = db_error(e)
+    cursor.execute("SELECT * FROM classroom ORDER BY building, room_number;")
+    classrooms = cursor.fetchall()
+    cursor.execute("SELECT id, name FROM building ORDER BY name;")
+    buildings = cursor.fetchall()
+    cursor.close()
+    return render_template("admin/classrooms.html", classrooms=classrooms, buildings=buildings, msg=msg)
+
+
+@app.route("/admin/departments", methods=["GET", "POST"])
+def admin_departments():
+    if "loggedin" not in session or session["role"] != "admin":
+        return redirect(url_for("login"))
+    msg = ""
+    cursor = conn.cursor()
+    if request.method == "POST":
+        f = request.form
+        try:
+            if f["action"] == "add":
+                cursor.execute("INSERT INTO department (name, building, budget) VALUES (%s, %s, %s);",
+                               [f["name"], f["building"], f["budget"]])
+            elif f["action"] == "update":
+                cursor.execute("UPDATE department SET name = %s, building = %s, budget = %s WHERE id = %s;",
+                               [f["name"], f["building"], f["budget"], f["id"]])
+            else:
+                cursor.execute("DELETE FROM department WHERE id = %s;", [f["id"]])
+            conn.commit()
+            msg = "Saved!"
+        except pymysql.Error as e:
+            conn.rollback()
+            msg = db_error(e)
+            if e.args[0] == 1451:
+                msg = "Can't delete a department that still has instructors, students or courses!"
+    cursor.execute("SELECT * FROM department ORDER BY name;")
+    depts = cursor.fetchall()
+    cursor.execute("SELECT id, name FROM building ORDER BY name;")
+    buildings = cursor.fetchall()
+    cursor.close()
+    return render_template("admin/departments.html", depts=depts, buildings=buildings, msg=msg)
+
+
+@app.route("/admin/timeslots", methods=["GET", "POST"])
+def admin_timeslots():
+    if "loggedin" not in session or session["role"] != "admin":
+        return redirect(url_for("login"))
+    msg = ""
+    cursor = conn.cursor()
+    if request.method == "POST":
+        f = request.form
+        try:
+            if f["action"] == "add":
+                cursor.execute("INSERT INTO time_slot (date, start_time, end_time) VALUES (%s, %s, %s);",
+                               [f["date"], f["start_time"], f["end_time"]])
+            elif f["action"] == "update":
+                cursor.execute("UPDATE time_slot SET date = %s, start_time = %s, end_time = %s WHERE id = %s;",
+                               [f["date"], f["start_time"], f["end_time"], f["id"]])
+            else:
+                cursor.execute("DELETE FROM time_slot WHERE id = %s;", [f["id"]])
+            conn.commit()
+            msg = "Saved!"
+        except pymysql.Error as e:
+            conn.rollback()
+            msg = db_error(e)
+    cursor.execute("""SELECT id, date, TIME_FORMAT(start_time, '%H:%i') AS start_time,
+                             TIME_FORMAT(end_time, '%H:%i') AS end_time
+                      FROM time_slot ORDER BY date, start_time;""")
+    times = cursor.fetchall()
+    cursor.close()
+    return render_template("admin/timeslots.html", times=times, msg=msg)
+
+
+@app.route("/admin/instructors", methods=["GET", "POST"])
+def admin_instructors():
+    if "loggedin" not in session or session["role"] != "admin":
+        return redirect(url_for("login"))
+    msg = ""
+    cursor = conn.cursor()
+    if request.method == "POST":
+        f = request.form
+        try:
+            if f["action"] == "add":
+                cursor.execute("call ins_create(%s, %s, %s, %s);", [f["first_name"], f["last_name"], f["dept"], f["salary"]])
+                if f["email"] and f["password"]:
+                    cursor.execute("INSERT INTO account (email, password, instructor_id, flags) VALUES (%s, %s, LAST_INSERT_ID(), 0);",
+                                   [f["email"].strip(), hash_password(f["password"])])
+            elif f["action"] == "update":
+                cursor.execute("call ins_update(%s, %s, %s, %s, %s);",
+                               [f["id"], f["first_name"], f["last_name"], f["dept"], f["salary"]])
+            else:
+                cursor.execute("DELETE FROM account WHERE instructor_id = %s;", [f["id"]])
+                cursor.execute("DELETE FROM advisors WHERE instructor_id = %s;", [f["id"]])
+                cursor.execute("call ins_delete(%s);", [f["id"]])
+            conn.commit()
+            msg = "Saved!"
+        except pymysql.Error as e:
+            conn.rollback()
+            msg = db_error(e)
+            if e.args[0] == 1451:
+                msg = "Can't delete an instructor who teaches a class!"
+    cursor.execute("""SELECT i.*, a.email FROM instructor i
+                      LEFT JOIN account a ON a.instructor_id = i.id ORDER BY i.last_name;""")
+    instructors = cursor.fetchall()
+    cursor.execute("SELECT id, name FROM department ORDER BY name;")
+    depts = cursor.fetchall()
+    cursor.close()
+    return render_template("admin/instructors.html", instructors=instructors, depts=depts, msg=msg)
+
+
+@app.route("/admin/students", methods=["GET", "POST"])
+def admin_students():
+    if "loggedin" not in session or session["role"] != "admin":
+        return redirect(url_for("login"))
+    msg = ""
+    cursor = conn.cursor()
+    if request.method == "POST":
+        f = request.form
+        try:
+            if f["action"] == "add":
+                cursor.execute("call stu_create(%s, %s, %s);", [f["first_name"], f["last_name"], f["dept"]])
+                if f["email"] and f["password"]:
+                    cursor.execute("INSERT INTO account (email, password, student_id, flags) VALUES (%s, %s, LAST_INSERT_ID(), 0);",
+                                   [f["email"].strip(), hash_password(f["password"])])
+            elif f["action"] == "update":
+                cursor.execute("call stu_update(%s, %s, %s, %s);", [f["id"], f["first_name"], f["last_name"], f["dept"]])
+            else:
+                cursor.execute("DELETE FROM account WHERE student_id = %s;", [f["id"]])
+                cursor.execute("DELETE FROM advisors WHERE student_id = %s;", [f["id"]])
+                cursor.execute("call stu_delete(%s);", [f["id"]])
+            conn.commit()
+            msg = "Saved!"
+        except pymysql.Error as e:
+            conn.rollback()
+            msg = db_error(e)
+            if e.args[0] == 1451:
+                msg = "Can't delete a student who is registered for classes!"
+    cursor.execute("""SELECT s.*, a.email FROM student s
+                      LEFT JOIN account a ON a.student_id = s.id ORDER BY s.last_name;""")
+    students = cursor.fetchall()
+    cursor.execute("SELECT id, name FROM department ORDER BY name;")
+    depts = cursor.fetchall()
+    cursor.close()
+    return render_template("admin/students.html", students=students, depts=depts, msg=msg)
+
+
+@app.route("/admin/reports", methods=["GET", "POST"])
+def admin_reports():
+    if "loggedin" not in session or session["role"] != "admin":
+        return redirect(url_for("login"))
+    f = request.form
+    cursor = conn.cursor()
+
+    cursor.execute(f"""SELECT d.name AS department, ROUND(AVG({POINTS_SQL}), 2) AS average
+                       FROM takes t
+                       JOIN student s ON s.id = t.student_id
+                       JOIN department d ON d.id = s.dept
+                       WHERE t.grade IS NOT NULL
+                       GROUP BY d.name ORDER BY d.name;""")
+    dept_averages = cursor.fetchall()
+
+    course_averages = []
+    if f.get("course_id") and f.get("from_term") and f.get("to_term"):
+        cursor.execute(f"""SELECT sec.semester, sec.year, ROUND(AVG({POINTS_SQL}), 2) AS average
+                           FROM takes t JOIN section sec ON sec.id = t.section_id
+                           WHERE sec.course_id = %s AND t.grade IS NOT NULL AND {TERM_SQL} BETWEEN %s AND %s
+                           GROUP BY sec.year, sec.semester ORDER BY sec.year, sec.semester;""",
+                       [f["course_id"], term_value(f["from_term"]), term_value(f["to_term"])])
+        course_averages = cursor.fetchall()
+
+    class_averages = []
+    if f.get("term"):
+        semester, year = f["term"].split()
+        cursor.execute(f"""SELECT sec.id AS section_id, c.name AS course, ROUND(AVG({POINTS_SQL}), 2) AS average
+                           FROM takes t
+                           JOIN section sec ON sec.id = t.section_id
+                           JOIN course c ON c.id = sec.course_id
+                           WHERE sec.semester = %s AND sec.year = %s AND t.grade IS NOT NULL
+                           GROUP BY sec.id, c.name ORDER BY average DESC;""", [semester, year])
+        class_averages = cursor.fetchall()
+
+    cursor.execute("""SELECT d.name AS department, COUNT(DISTINCT t.student_id) AS students
+                      FROM department d
+                      LEFT JOIN course c ON c.dept = d.id
+                      LEFT JOIN section sec ON sec.course_id = c.id
+                      LEFT JOIN takes t ON t.section_id = sec.id
+                      GROUP BY d.name ORDER BY d.name;""")
+    total_students = cursor.fetchall()
+
+    semester, year = current_semester()
+    cursor.execute("""SELECT d.name AS department, COUNT(DISTINCT t.student_id) AS students
+                      FROM department d
+                      LEFT JOIN course c ON c.dept = d.id
+                      LEFT JOIN section sec ON sec.course_id = c.id AND sec.semester = %s AND sec.year = %s
+                      LEFT JOIN takes t ON t.section_id = sec.id
+                      GROUP BY d.name ORDER BY d.name;""", [semester, year])
+    current_students = cursor.fetchall()
+
+    cursor.execute("SELECT id, name FROM course ORDER BY name;")
+    courses = cursor.fetchall()
+    cursor.execute("SELECT DISTINCT semester, year FROM section ORDER BY year;")
+    term_list = cursor.fetchall()
+    cursor.close()
+    return render_template("admin/reports.html", dept_averages=dept_averages, course_averages=course_averages,
+                           class_averages=class_averages, total_students=total_students,
+                           current_students=current_students, courses=courses, term_list=term_list,
+                           semester=semester, year=year, form=f)
+
+
+@app.route("/admin/info", methods=["GET", "POST"])
+def admin_info():
+    if "loggedin" not in session or session["role"] != "admin":
+        return redirect(url_for("login"))
+    msg = ""
+    if request.method == "POST":
+        email = request.form["email"].strip()
+        password = request.form["password"].strip()
+        if not re.match(r"[^@]+@[^@]+\.[^@]+", email):
+            msg = "Invalid email address!"
+        else:
+            cursor = conn.cursor()
+            try:
+                cursor.execute("UPDATE account SET email = %s WHERE id = %s;", [email, session["account_id"]])
+                if password:
+                    cursor.execute("UPDATE account SET password = %s WHERE id = %s;",
+                                   [hash_password(password), session["account_id"]])
+                conn.commit()
+                session["email"] = email
+                msg = "Your information was updated!"
+            except pymysql.Error as e:
+                conn.rollback()
+                msg = db_error(e)
+            cursor.close()
+    return render_template("admin/info.html", account_id=session["account_id"], email=session["email"], msg=msg)
+
 
 
 if __name__ == '__main__':  

@@ -1,0 +1,105 @@
+{% extends '/include/layout.html' %}
+
+{% block title %}Sections{% endblock %}
+
+{% block content %}
+<h2>Sections</h2>
+{% if msg %}
+<p>{{ msg }}</p>
+{% endif %}
+<table>
+    <tr>
+        <th>ID</th>
+        <th>Course</th>
+        <th>Semester</th>
+        <th>Year</th>
+        <th>Room</th>
+        <th>Time</th>
+        <th></th>
+    </tr>
+{% for element in sections %}
+    <tr>
+        <td>{{ element.id }}<form id="row{{ element.id }}" method="post" action="{{ url_for('admin_sections') }}"><input type="hidden" name="id" value="{{ element.id }}"></form></td>
+        <td>
+            <select form="row{{ element.id }}" name="course_id">
+            {% for course in courses %}
+                <option value="{{ course.id }}" {% if course.id == element.course_id %}selected{% endif %}>{{ course.name }}</option>
+            {% endfor %}
+            </select>
+        </td>
+        <td>
+            <select form="row{{ element.id }}" name="semester">
+            {% for semester in semesters %}
+                <option value="{{ semester }}" {% if semester == element.semester %}selected{% endif %}>{{ semester }}</option>
+            {% endfor %}
+            </select>
+        </td>
+        <td><input form="row{{ element.id }}" name="year" type="number" value="{{ element.year }}" required></td>
+        <td>
+            <select form="row{{ element.id }}" name="classroom_id">
+            {% for room in rooms %}
+                <option value="{{ room.id }}" {% if room.id == element.classroom_id %}selected{% endif %}>{{ room.room }}</option>
+            {% endfor %}
+            </select>
+        </td>
+        <td>
+            <select form="row{{ element.id }}" name="time_id">
+            {% for time in times %}
+                <option value="{{ time.id }}" {% if time.id == element.time_id %}selected{% endif %}>{{ time.date }} {{ time.start_time }}-{{ time.end_time }}</option>
+            {% endfor %}
+            </select>
+        </td>
+        <td>
+            <button form="row{{ element.id }}" name="action" value="update">Update</button>
+            <button form="row{{ element.id }}" name="action" value="delete">Delete</button>
+        </td>
+    </tr>
+{% endfor %}
+</table>
+<h2>Add Section</h2>
+<form method="post" action="{{ url_for('admin_sections') }}">
+    <input type="hidden" name="action" value="add">
+    <div>
+    <label for="id">Section ID #</label>
+    <input name="id" id="id" type="number" required>
+    </div>
+    <div>
+    <label for="course_id">Course</label>
+    <select name="course_id" id="course_id">
+    {% for course in courses %}
+        <option value="{{ course.id }}">{{ course.name }}</option>
+    {% endfor %}
+    </select>
+    </div>
+    <div>
+    <label for="semester">Semester</label>
+    <select name="semester" id="semester">
+    {% for semester in semesters %}
+        <option value="{{ semester }}">{{ semester }}</option>
+    {% endfor %}
+    </select>
+    </div>
+    <div>
+    <label for="year">Year</label>
+    <input name="year" id="year" type="number" required>
+    </div>
+    <div>
+    <label for="classroom_id">Room</label>
+    <select name="classroom_id" id="classroom_id">
+    {% for room in rooms %}
+        <option value="{{ room.id }}">{{ room.room }}</option>
+    {% endfor %}
+    </select>
+    </div>
+    <div>
+    <label for="time_id">Time</label>
+    <select name="time_id" id="time_id">
+    {% for time in times %}
+        <option value="{{ time.id }}">{{ time.date }} {{ time.start_time }}-{{ time.end_time }}</option>
+    {% endfor %}
+    </select>
+    </div>
+    <input type="submit" value="Submit">
+</form>
+<a href="{{ url_for('adm') }}">Back to Home</a>
+{% endblock %}

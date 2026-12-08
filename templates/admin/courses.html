@@ -1,0 +1,59 @@
+{% extends '/include/layout.html' %}
+
+{% block title %}Courses{% endblock %}
+
+{% block content %}
+<h2>Courses</h2>
+{% if msg %}
+<p>{{ msg }}</p>
+{% endif %}
+<table>
+    <tr>
+        <th>ID</th>
+        <th>Name</th>
+        <th>Department</th>
+        <th>Credits</th>
+        <th></th>
+    </tr>
+{% for element in courses %}
+    <tr>
+        <td>{{ element.id }}<form id="row{{ element.id }}" method="post" action="{{ url_for('admin_courses') }}"><input type="hidden" name="id" value="{{ element.id }}"></form></td>
+        <td><input form="row{{ element.id }}" name="name" value="{{ element.name }}" required></td>
+        <td>
+            <select form="row{{ element.id }}" name="dept">
+            {% for dept in depts %}
+                <option value="{{ dept.id }}" {% if dept.id == element.dept %}selected{% endif %}>{{ dept.name }}</option>
+            {% endfor %}
+            </select>
+        </td>
+        <td><input form="row{{ element.id }}" name="credits" type="number" step="0.5" value="{{ element.credits }}" required></td>
+        <td>
+            <button form="row{{ element.id }}" name="action" value="update">Update</button>
+            <button form="row{{ element.id }}" name="action" value="delete">Delete</button>
+        </td>
+    </tr>
+{% endfor %}
+</table>
+<h2>Add Course</h2>
+<form method="post" action="{{ url_for('admin_courses') }}">
+    <input type="hidden" name="action" value="add">
+    <div>
+    <label for="name">Name</label>
+    <input name="name" id="name" required>
+    </div>
+    <div>
+    <label for="dept">Department</label>
+    <select name="dept" id="dept">
+    {% for dept in depts %}
+        <option value="{{ dept.id }}">{{ dept.name }}</option>
+    {% endfor %}
+    </select>
+    </div>
+    <div>
+    <label for="credits">Credits</label>
+    <input name="credits" id="credits" type="number" step="0.5" required>
+    </div>
+    <input type="submit" value="Submit">
+</form>
+<a href="{{ url_for('adm') }}">Back to Home</a>
+{% endblock %}

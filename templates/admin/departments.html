@@ -1,0 +1,59 @@
+{% extends '/include/layout.html' %}
+
+{% block title %}Departments{% endblock %}
+
+{% block content %}
+<h2>Departments</h2>
+{% if msg %}
+<p>{{ msg }}</p>
+{% endif %}
+<table>
+    <tr>
+        <th>ID</th>
+        <th>Name</th>
+        <th>Building</th>
+        <th>Budget</th>
+        <th></th>
+    </tr>
+{% for element in depts %}
+    <tr>
+        <td>{{ element.id }}<form id="row{{ element.id }}" method="post" action="{{ url_for('admin_departments') }}"><input type="hidden" name="id" value="{{ element.id }}"></form></td>
+        <td><input form="row{{ element.id }}" name="name" value="{{ element.name }}" required></td>
+        <td>
+            <select form="row{{ element.id }}" name="building">
+            {% for building in buildings %}
+                <option value="{{ building.id }}" {% if building.id == element.building %}selected{% endif %}>{{ building.name }}</option>
+            {% endfor %}
+            </select>
+        </td>
+        <td><input form="row{{ element.id }}" name="budget" type="number" step="0.01" value="{{ element.budget }}" required></td>
+        <td>
+            <button form="row{{ element.id }}" name="action" value="update">Update</button>
+            <button form="row{{ element.id }}" name="action" value="delete">Delete</button>
+        </td>
+    </tr>
+{% endfor %}
+</table>
+<h2>Add Department</h2>
+<form method="post" action="{{ url_for('admin_departments') }}">
+    <input type="hidden" name="action" value="add">
+    <div>
+    <label for="name">Name</label>
+    <input name="name" id="name" required>
+    </div>
+    <div>
+    <label for="building">Building</label>
+    <select name="building" id="building">
+    {% for building in buildings %}
+        <option value="{{ building.id }}">{{ building.name }}</option>
+    {% endfor %}
+    </select>
+    </div>
+    <div>
+    <label for="budget">Budget</label>
+    <input name="budget" id="budget" type="number" step="0.01" required>
+    </div>
+    <input type="submit" value="Submit">
+</form>
+<a href="{{ url_for('adm') }}">Back to Home</a>
+{% endblock %}

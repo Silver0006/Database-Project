@@ -1,0 +1,75 @@
+{% extends '/include/layout.html' %}
+
+{% block title %}Instructors{% endblock %}
+
+{% block content %}
+<h2>Instructors</h2>
+{% if msg %}
+<p>{{ msg }}</p>
+{% endif %}
+<table>
+    <tr>
+        <th>ID</th>
+        <th>First Name</th>
+        <th>Last Name</th>
+        <th>Department</th>
+        <th>Salary</th>
+        <th>Email</th>
+        <th></th>
+    </tr>
+{% for element in instructors %}
+    <tr>
+        <td>{{ element.id }}<form id="row{{ element.id }}" method="post" action="{{ url_for('admin_instructors') }}"><input type="hidden" name="id" value="{{ element.id }}"></form></td>
+        <td><input form="row{{ element.id }}" name="first_name" value="{{ element.first_name }}" required></td>
+        <td><input form="row{{ element.id }}" name="last_name" value="{{ element.last_name }}" required></td>
+        <td>
+            <select form="row{{ element.id }}" name="dept">
+            {% for dept in depts %}
+                <option value="{{ dept.id }}" {% if dept.id == element.dept %}selected{% endif %}>{{ dept.name }}</option>
+            {% endfor %}
+            </select>
+        </td>
+        <td><input form="row{{ element.id }}" name="salary" type="number" step="0.01" value="{{ element.salary }}" required></td>
+        <td>{{ element.email or "" }}</td>
+        <td>
+            <button form="row{{ element.id }}" name="action" value="update">Update</button>
+            <button form="row{{ element.id }}" name="action" value="delete">Delete</button>
+        </td>
+    </tr>
+{% endfor %}
+</table>
+<h2>Add Instructor</h2>
+<form method="post" action="{{ url_for('admin_instructors') }}">
+    <input type="hidden" name="action" value="add">
+    <div>
+    <label for="first_name">First name</label>
+    <input name="first_name" id="first_name" required>
+    </div>
+    <div>
+    <label for="last_name">Last name</label>
+    <input name="last_name" id="last_name" required>
+    </div>
+    <div>
+    <label for="dept">Department</label>
+    <select name="dept" id="dept">
+    {% for dept in depts %}
+        <option value="{{ dept.id }}">{{ dept.name }}</option>
+    {% endfor %}
+    </select>
+    </div>
+    <div>
+    <label for="salary">Salary</label>
+    <input name="salary" id="salary" type="number" step="0.01" required>
+    </div>
+    <div>
+    <label for="email">Login email (optional)</label>
+    <input name="email" id="email">
+    </div>
+    <div>
+    <label for="password">Login password (optional)</label>
+    <input name="password" id="password" type="password">
+    </div>
+    <input type="submit" value="Submit">
+</form>
+<a href="{{ url_for('adm') }}">Back to Home</a>
+{% endblock %}

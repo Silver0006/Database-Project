@@ -1,0 +1,65 @@
+{% extends '/include/layout.html' %}
+
+{% block title %}Teaching Assignments{% endblock %}
+
+{% block content %}
+<h2>Teaching Assignments</h2>
+{% if msg %}
+<p>{{ msg }}</p>
+{% endif %}
+<table>
+    <tr>
+        <th>Section</th>
+        <th>Course</th>
+        <th>Semester</th>
+        <th>Instructor</th>
+        <th></th>
+    </tr>
+{% for element in teaching %}
+    {% set row = "row" ~ element.section_id ~ "_" ~ element.instructor_id %}
+    <tr>
+        <td>{{ element.section_id }}
+            <form id="{{ row }}" method="post" action="{{ url_for('admin_teaches') }}">
+                <input type="hidden" name="section_id" value="{{ element.section_id }}">
+                <input type="hidden" name="instructor_id" value="{{ element.instructor_id }}">
+            </form>
+        </td>
+        <td>{{ element.course }}</td>
+        <td>{{ element.semester }} {{ element.year }}</td>
+        <td>
+            <select form="{{ row }}" name="new_instructor_id">
+            {% for ins in instructors %}
+                <option value="{{ ins.id }}" {% if ins.id == element.instructor_id %}selected{% endif %}>{{ ins.first_name }} {{ ins.last_name }}</option>
+            {% endfor %}
+            </select>
+        </td>
+        <td>
+            <button form="{{ row }}" name="action" value="update">Change</button>
+            <button form="{{ row }}" name="action" value="delete">Remove</button>
+        </td>
+    </tr>
+{% endfor %}
+</table>
+<h2>Assign Instructor</h2>
+<form method="post" action="{{ url_for('admin_teaches') }}">
+    <input type="hidden" name="action" value="add">
+    <div>
+    <label for="section_id">Section</label>
+    <select name="section_id" id="section_id">
+    {% for sec in sections %}
+        <option value="{{ sec.id }}">{{ sec.id }} - {{ sec.course }} ({{ sec.semester }} {{ sec.year }})</option>
+    {% endfor %}
+    </select>
+    </div>
+    <div>
+    <label for="instructor_id">Instructor</label>
+    <select name="instructor_id" id="instructor_id">
+    {% for ins in instructors %}
+        <option value="{{ ins.id }}">{{ ins.first_name }} {{ ins.last_name }}</option>
+    {% endfor %}
+    </select>
+    </div>
+    <input type="submit" value="Submit">
+</form>
+<a href="{{ url_for('adm') }}">Back to Home</a>
+{% endblock %}

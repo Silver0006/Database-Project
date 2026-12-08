@@ -1,0 +1,25 @@
+{% extends '/include/layout.html' %}
+
+{% block title %}Admin Home{% endblock %}
+
+{% block content %}
+<h2>Administrator Home Page</h2>
+<p>Welcome back, {{ email }}!</p>
+<h2>Manage</h2>
+<div>
+    <a href="{{ url_for('admin_students') }}">Students</a> |
+    <a href="{{ url_for('admin_instructors') }}">Instructors</a> |
+    <a href="{{ url_for('admin_departments') }}">Departments</a> |
+    <a href="{{ url_for('admin_courses') }}">Courses</a> |
+    <a href="{{ url_for('admin_sections') }}">Sections</a> |
+    <a href="{{ url_for('admin_teaches') }}">Teaching Assignments</a> |
+    <a href="{{ url_for('admin_classrooms') }}">Classrooms</a> |
+    <a href="{{ url_for('admin_timeslots') }}">Time Slots</a>
+</div>
+<h2>Other</h2>
+<div>
+    <a href="{{ url_for('admin_reports') }}">Reports</a> |
+    <a href="{{ url_for('admin_info') }}">My Information</a> |
+    <a href="{{ url_for('logout') }}">Logout</a>
+</div>
+{% endblock %}

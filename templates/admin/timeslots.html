@@ -1,0 +1,49 @@
+{% extends '/include/layout.html' %}
+
+{% block title %}Time Slots{% endblock %}
+
+{% block content %}
+<h2>Time Slots</h2>
+{% if msg %}
+<p>{{ msg }}</p>
+{% endif %}
+<table>
+    <tr>
+        <th>ID</th>
+        <th>Date</th>
+        <th>Start</th>
+        <th>End</th>
+        <th></th>
+    </tr>
+{% for element in times %}
+    <tr>
+        <td>{{ element.id }}<form id="row{{ element.id }}" method="post" action="{{ url_for('admin_timeslots') }}"><input type="hidden" name="id" value="{{ element.id }}"></form></td>
+        <td><input form="row{{ element.id }}" name="date" type="date" value="{{ element.date }}" required></td>
+        <td><input form="row{{ element.id }}" name="start_time" type="time" value="{{ element.start_time }}" required></td>
+        <td><input form="row{{ element.id }}" name="end_time" type="time" value="{{ element.end_time }}" required></td>
+        <td>
+            <button form="row{{ element.id }}" name="action" value="update">Update</button>
+            <button form="row{{ element.id }}" name="action" value="delete">Delete</button>
+        </td>
+    </tr>
+{% endfor %}
+</table>
+<h2>Add Time Slot</h2>
+<form method="post" action="{{ url_for('admin_timeslots') }}">
+    <input type="hidden" name="action" value="add">
+    <div>
+    <label for="date">Date</label>
+    <input name="date" id="date" type="date" required>
+    </div>
+    <div>
+    <label for="start_time">Start</label>
+    <input name="start_time" id="start_time" type="time" required>
+    </div>
+    <div>
+    <label for="end_time">End</label>
+    <input name="end_time" id="end_time" type="time" required>
+    </div>
+    <input type="submit" value="Submit">
+</form>
+<a href="{{ url_for('adm') }}">Back to Home</a>
+{% endblock %}
