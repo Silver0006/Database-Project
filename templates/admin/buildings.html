@@ -1,0 +1,43 @@
+{% extends '/include/layout.html' %}
+
+{% block title %}Buildings{% endblock %}
+
+{% block content %}
+<h2>Buildings</h2>
+{% if msg %}
+<p>{{ msg }}</p>
+{% endif %}
+<table>
+    <tr>
+        <th>ID</th>
+        <th>Name</th>
+        <th>Address</th>
+        <th></th>
+    </tr>
+{% for element in buildings %}
+    <tr>
+        <td>{{ element.id }}<form id="row{{ element.id }}" method="post" action="{{ url_for('admin_buildings') }}"><input type="hidden" name="id" value="{{ element.id }}"></form></td>
+        <td><input form="row{{ element.id }}" name="name" value="{{ element.name }}" required></td>
+        <td><input form="row{{ element.id }}" name="address" value="{{ element.address }}" required></td>
+        <td>
+            <button form="row{{ element.id }}" name="action" value="update">Update</button>
+            <button form="row{{ element.id }}" name="action" value="delete">Delete</button>
+        </td>
+    </tr>
+{% endfor %}
+</table>
+<h2>Add Classroom</h2>
+<form method="post" action="{{ url_for('admin_buildings') }}">
+    <input type="hidden" name="action" value="add">
+    <div>
+    <label for="name">Name</label>
+    <input name="name" id="name" required>
+    </div>
+    <div>
+    <label for="address">Address</label>
+    <input name="address" id="address" required>
+    </div>
+    <input type="submit" value="Submit">
+</form>
+<a href="{{ url_for('adm') }}">Back to Home</a>
+{% endblock %}

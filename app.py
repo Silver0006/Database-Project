@@ -87,7 +87,7 @@ def logout():
 
 @app.route('/signup', methods=['GET', 'POST'])
 def signup():
-    cur.execute("SELECT DISTINCT name FROM department")
+    cur.execute("SELECT DISTINCT name FROM department;")
     dept_list = cur.fetchall()
     # Special checks
     cur.execute("SELECT * FROM account WHERE flags & 1 != 0;")
@@ -119,10 +119,9 @@ def signup():
             valid = False
         
 
-        if admin_yet:
-            if dept_list is None:
-                status.append("No departments exist. Please contact admin") 
-                valid = False
+        if not dept_list:
+            status.append("No departments exist. Please contact admin") 
+            valid = False
 
 
         if valid:
@@ -779,6 +778,33 @@ def admin_teaches():
     cursor.close()
     return render_template("admin/teaches.html", teaching=teaching, sections=sections,
                            instructors=instructors, msg=msg)
+
+@app.route("/admin/buildings", methods=["GET", "POST"])
+def admin_buildings():
+    if "loggedin" not in session or session["role"] != "admin":
+        return redirect(url_for("login"))
+    msg = ""
+    cursor = conn.cursor()
+    if request.method == "POST":
+        f = request.form
+        try:
+            if f["action"] == "add":
+                cursor.execute("INSERT INTO building (name, address) VALUES (%s, %s);",
+                               [f["name"], f["address"]])
+            elif f["action"] == "update":
+                cursor.execute("UPDATE building SET name = %s, address = %s WHERE id = %s;",
+                               [f["name"], f["address"], f["id"]])
+            else:
+                cursor.execute("DELETE FROM building WHERE id = %s;", [f["id"]])
+            conn.commit()
+            msg = "Saved!"
+        except pymysql.Error as e:
+            conn.rollback()
+            msg = db_error(e)
+    cursor.execute("SELECT id, name, address FROM building ORDER BY name;")
+    buildings = cursor.fetchall()
+    cursor.close()
+    return render_template("admin/buildings.html", buildings=buildings, msg=msg)
 
 
 @app.route("/admin/classrooms", methods=["GET", "POST"])
