@@ -27,11 +27,13 @@ def get_connection():
 
 def database_init():
     global cur
-    schema_file = open("schema.sql", "r")
     cur.execute("CREATE DATABASE IF NOT EXISTS ksu;")
     cur.execute("USE ksu;")
-    cur.execute(schema_file.read())
-    schema_file.close()
+    with open("schema.sql", "r") as schema_file:
+        cur.execute(schema_file.read())
+    with open("procedures.sql", "r") as procedures_file:
+        cur.execute(procedures_file.read())
+    conn.commit()
 
 get_connection()
 database_init()
@@ -45,8 +47,15 @@ def logged_in_as(*roles):
 # Show summary of database
 @app.route('/')
 def index():
-
-    return render_template('index.html')
+    try:
+        if logged_in_as('admin'):
+            return render_template('admin/admin_home.html')
+        elif session["role"] == "instructor":
+            return render_template('teacher/home.html')
+        elif session["role"] == 'student':
+            return render_template('student/home.html')
+    except:
+        return redirect(url_for('login'))
 
 
 @app.route('/login', methods=['GET', 'POST'])
@@ -119,7 +128,7 @@ def signup():
             valid = False
         
 
-        if not dept_list:
+        if not dept_list and admin_yet is not None:
             status.append("No departments exist. Please contact admin") 
             valid = False
 
@@ -144,7 +153,6 @@ def signup():
                     ins_id = cur.lastrowid
                     cur.execute("INSERT INTO account (email, password, instructor_id, flags) VALUES (%s, %s, %s, %s);",
                                 (email, storable, ins_id, admin))
-
                 else:
                     cur.execute("INSERT INTO account (email, password, flags) VALUES (%s, %s, %s);",
                                 (email, storable, admin))
@@ -257,7 +265,7 @@ def student_register():
                 msg = "That section is full!"
             else:
                 try:
-                    cursor.execute("call stu_enroll(%s, %s, %s);", [sec_id, stu_id, None])
+                    cursor.execute("call stu_enroll(%s, %s, %s);", [sec_id, stu_id, "A+"])
                     conn.commit()
                     msg = "You are registered!"
                 except pymysql.Error as e:
@@ -397,7 +405,7 @@ def teacher():
     if "loggedin" not in session or session["role"] != "instructor":
         return redirect(url_for("login"))
     semester, year = current_semester()
-    selected = request.form.get("srt_term", f"{semester} {year}")
+    selected = request.form.get("srt_term", "All")
     cursor = conn.cursor()
     cursor.execute("call ins_read(%s);", [session["instructor_id"]])
     instructor = cursor.fetchone()
